@@ -9,12 +9,12 @@
    ============================================================ */
 
 var RECAS_FIREBASE_CONFIG = {
-  apiKey:            "AIzaSyCEAb0xRKr47VCR0BpuLuTsXiKHWOm0IOQ",
-  authDomain:        "recas-diaspora.firebaseapp.com",
-  projectId:         "recas-diaspora",
-  storageBucket:     "recas-diaspora.firebasestorage.app",
-  messagingSenderId: "188306361865",
-  appId:             "1:188306361865:web:0858e91d8ebd2db6bdb2d8"
+  apiKey:            "AIzaSyCqyKwU1BXjO-rRFps6NabL1a9cUakF3xg",
+  authDomain:        "recas-diaspora-5dafa.firebaseapp.com",
+  projectId:         "recas-diaspora-5dafa",
+  storageBucket:     "recas-diaspora-5dafa.firebasestorage.app",
+  messagingSenderId: "71213956445",
+  appId:             "1:71213956445:web:60d57cf27bed766384fcb4"
 };
 
 (function () {
