@@ -613,6 +613,7 @@ hr.s{border:0;border-top:1px solid var(--line);margin:18px 0}
         <button data-adm="annonces">📣 Annonces</button>
         <button data-adm="evt">📅 Événements</button>
         <button data-adm="medias">📻 Médias</button>
+        <button data-adm="camera">📷 Caméra &amp; fichiers</button>
         <button data-adm="bureau">🪑 Bureau</button>
         <button data-adm="contenu">🏠 Textes du site</button>
         <button data-adm="param">⚙️ Paramètres</button>
@@ -858,6 +859,7 @@ hr.s{border:0;border-top:1px solid var(--line);margin:18px 0}
             <button class="btn" onclick="addAlbum()" style="margin-top:10px">Créer l'album</button>
             <hr class="s"/><h4>Albums</h4><div id="admAlbums"></div></div>
         </div>
+        <div class="admin-pane" data-pane="camera" style="display:none"><div id="camPane"></div></div>
         <div class="admin-pane" data-pane="contenu" style="display:none">
           <div class="card">
             <h4>Page d'accueil</h4>
@@ -2536,5 +2538,6 @@ init();
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
 <script src="firebase-config.js"></script>
 <script src="recas-scale.js"></script>
+<script src="recas-media.js"></script>
 </body>
 </html>

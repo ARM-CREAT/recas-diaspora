@@ -1,9 +1,9 @@
-/* RECAS — service worker (v6).
+/* RECAS — service worker (v7).
    N'intercepte QUE les fichiers du site (jamais Firebase/Google).
    Scripts et pages : réseau d'abord (toujours la dernière version), cache si hors-ligne.
    Images/icônes : cache d'abord. */
-const CACHE = 'recas-v6';
-const ASSETS = ['./', './index.html', './firebase-config.js', './recas-scale.js', './manifest.json', './icon-192.png', './icon-512.png'];
+const CACHE = 'recas-v7';
+const ASSETS = ['./', './index.html', './firebase-config.js', './recas-scale.js', './recas-media.js', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(

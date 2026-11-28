@@ -1,0 +1,424 @@
+/* ============================================================
+   RECAS — recas-media.js  ·  Médias : liens de réseaux sociaux,
+   envoi de vidéos/fichiers, caméra intégrée (vidéo + photo).
+   ------------------------------------------------------------
+   • Liens : YouTube, Facebook, X (Twitter), TikTok, Instagram, Vimeo,
+     vidéo directe (.mp4/.webm). La plateforme est reconnue toute seule.
+   • Envoi depuis l'appareil : vidéos (≤ 200 Mo), fichiers (≤ 20 Mo), photos.
+   • Caméra : filmer / prendre une photo dans le site, avant/arrière,
+     aperçu avant d'enregistrer, sauvegarde dans l'album choisi.
+   Script classique (pas d'import). Chargé APRÈS recas-scale.js.
+   Si ce fichier est absent ou en erreur, le reste du site fonctionne.
+   ============================================================ */
+(function () {
+  'use strict';
+  var MAX_VIDEO = 200 * 1024 * 1024, MAX_FILE = 20 * 1024 * 1024, MAX_REC_SEC = 8 * 60;
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return window.esc ? window.esc(s) : String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function T(m) { if (typeof window.toast === 'function') window.toast(m); }
+  function val(id) { var e = $(id); return e ? (e.value || '').trim() : ''; }
+  function uid(p) { return (p || 'm') + Date.now() + '_' + Math.random().toString(36).slice(2, 7); }
+  function taille(n) { n = +n || 0; return n > 1048576 ? (n / 1048576).toFixed(1) + ' Mo' : Math.max(1, Math.round(n / 1024)) + ' Ko'; }
+  function albums() { return window.state.albums = window.state.albums || []; }
+  function album(id) { return albums().find(function (a) { return a.id === id; }); }
+
+  /* ---------- style ---------- */
+  var css = document.createElement('style');
+  css.textContent =
+    '.emb-box{width:100%;max-width:440px;margin:0 auto}.emb-box iframe{width:100%;border:0;border-radius:10px;background:#fff}'
+    + '.emb-open{display:block;font-size:12px;margin-top:4px;color:var(--bleu);text-align:center}'
+    + '.file-card{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff;text-decoration:none;color:inherit}'
+    + '.file-card .ic{font-size:28px}.file-card .nm{font-weight:600;font-size:14px;word-break:break-word}.file-card .sz{font-size:12px;color:var(--muted)}'
+    + '.cam-wrap{position:relative;background:#000;border-radius:12px;overflow:hidden;max-width:640px;margin:0 auto}'
+    + '.cam-wrap video{width:100%;display:block;max-height:60vh;background:#000}'
+    + '.cam-rec{position:absolute;top:10px;left:10px;background:#cf2e2e;color:#fff;font:700 13px system-ui;padding:3px 10px;border-radius:99px;display:none}'
+    + '.cam-btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:12px 0}'
+    + '.up-row{margin:6px 0;font-size:12px}.up-bar{background:var(--bg);border-radius:8px;overflow:hidden;height:18px;margin-top:2px}'
+    + '.up-bar>div{background:var(--orange);color:#fff;font-size:11px;line-height:18px;text-align:center;height:100%;width:0%}';
+  document.head.appendChild(css);
+
+  /* ============================================================
+     1) RECONNAISSANCE DES LIENS
+     ============================================================ */
+  function parseLien(u) {
+    u = String(u || '').trim(); if (!u) return null;
+    if (!/^https?:\/\//i.test(u) && /^[\w.-]+\.[a-z]{2,}\//i.test(u)) u = 'https://' + u;
+    var m;
+    if ((m = u.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|live\/|embed\/|shorts\/)|youtu\.be\/)([\w-]{6,})/i))) return { type: 'youtube', vid: m[1], url: u };
+    if ((m = u.match(/tiktok\.com\/.*?video\/(\d{6,})/i))) return { type: 'tiktok', vid: m[1], url: u };
+    if ((m = u.match(/instagram\.com\/(?:[\w.]+\/)?(p|reel|reels|tv)\/([\w-]+)/i))) return { type: 'instagram', vid: m[1].replace('reels', 'reel') + '/' + m[2], url: u };
+    if ((m = u.match(/(?:twitter\.com|x\.com)\/[\w]+\/status(?:es)?\/(\d+)/i))) return { type: 'twitter', vid: m[1], url: u };
+    if (/(?:facebook\.com|fb\.watch|fb\.com)\//i.test(u)) return { type: 'facebook', url: u, isVideo: /\/videos?\/|\/watch|\/reel|fb\.watch/i.test(u) };
+    if ((m = u.match(/vimeo\.com\/(?:.*\/)?(\d{6,})/i))) return { type: 'vimeo', vid: m[1], url: u };
+    if (/\.(mp4|webm|ogv|mov|m4v)(\?.*)?$/i.test(u)) return { type: 'video', url: u, direct: true };
+    if (/\.(mp3|aac|ogg|wav|m4a)(\?.*)?$/i.test(u)) return { type: 'audio', url: u };
+    if (/^https?:\/\//i.test(u)) return { type: 'link', url: u };
+    return null;
+  }
+  var NOMS = { youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram', twitter: 'X (Twitter)', facebook: 'Facebook', vimeo: 'Vimeo', video: 'Vidéo directe', audio: 'Audio', link: 'Lien web' };
+  var ICONES = { youtube: '▶️', tiktok: '🎵', instagram: '📸', twitter: '𝕏', facebook: '📘', vimeo: '🎞️', video: '🎬', audio: '🎧', link: '🔗', image: '🖼️', file: '📎' };
+  window.parseLien = parseLien;
+
+  window.detecterLien = function (albumId) {
+    var el = $('lien_' + albumId), out = $('lienD_' + albumId); if (!el || !out) return;
+    var p = parseLien(el.value);
+    out.textContent = !el.value.trim() ? '' : p ? ('✓ ' + (NOMS[p.type] || p.type) + ' détecté') : '⚠️ Lien non reconnu';
+    out.style.color = p ? 'var(--vert)' : 'var(--rouge,#cf2e2e)';
+  };
+
+  /* ============================================================
+     2) AFFICHAGE (intégrations)
+     ============================================================ */
+  window.mediaEmbed = function (it) {
+    var t = esc(it.titre || '');
+    var ouvrir = it.url && /^https?:/.test(it.url) && it.type !== 'image' && it.type !== 'video' && it.type !== 'file' && it.type !== 'audio'
+      ? '<a class="emb-open" href="' + esc(it.url) + '" target="_blank" rel="noopener">Ouvrir sur ' + esc(NOMS[it.type] || 'le site') + ' ↗</a>' : '';
+    switch (it.type) {
+      case 'youtube':
+        return '<div class="ratio"><iframe src="https://www.youtube.com/embed/' + esc(it.vid) + '" title="' + t + '" frameborder="0" allow="accelerometer;autoplay;clipboard-write;encrypted-media;gyroscope;picture-in-picture" allowfullscreen loading="lazy"></iframe></div>';
+      case 'vimeo':
+        return '<div class="ratio"><iframe src="https://player.vimeo.com/video/' + esc(it.vid) + '" title="' + t + '" frameborder="0" allow="autoplay;fullscreen;picture-in-picture" allowfullscreen loading="lazy"></iframe></div>';
+      case 'tiktok':
+        return '<div class="ratio tiktok"><iframe src="https://www.tiktok.com/embed/v2/' + esc(it.vid) + '" title="' + t + '" frameborder="0" allowfullscreen loading="lazy"></iframe></div>' + ouvrir;
+      case 'instagram':
+        return '<div class="emb-box"><iframe src="https://www.instagram.com/' + esc(it.vid) + '/embed" title="' + t + '" height="560" scrolling="no" allowtransparency="true" loading="lazy"></iframe></div>' + ouvrir;
+      case 'twitter':
+        return '<div class="emb-box"><iframe src="https://platform.twitter.com/embed/Tweet.html?id=' + esc(it.vid) + '&dnt=true" title="' + t + '" height="480" loading="lazy"></iframe></div>' + ouvrir;
+      case 'facebook':
+        var h = encodeURIComponent(it.url);
+        return it.isVideo
+          ? '<div class="ratio"><iframe src="https://www.facebook.com/plugins/video.php?href=' + h + '&show_text=false&width=560" title="' + t + '" frameborder="0" allow="autoplay;clipboard-write;encrypted-media;picture-in-picture;web-share" allowfullscreen loading="lazy"></iframe></div>' + ouvrir
+          : '<div class="emb-box"><iframe src="https://www.facebook.com/plugins/post.php?href=' + h + '&show_text=true&width=440" title="' + t + '" height="520" scrolling="no" frameborder="0" allow="encrypted-media" loading="lazy"></iframe></div>' + ouvrir;
+      case 'video':
+        return '<video controls playsinline preload="metadata" style="width:100%;border-radius:10px;background:#000;max-height:70vh" src="' + esc(it.url) + '"></video>';
+      case 'audio':
+        return '<audio controls preload="none" style="width:100%" src="' + esc(it.url) + '"></audio>';
+      case 'image':
+        return '<img src="' + esc(it.url) + '" alt="' + t + '" loading="lazy" style="width:100%;border-radius:10px"/>';
+      case 'file':
+        var ext = (String(it.name || '').split('.').pop() || '').toLowerCase();
+        var ic = /pdf/.test(ext) ? '📕' : /doc/.test(ext) ? '📘' : /xls|csv/.test(ext) ? '📗' : /ppt/.test(ext) ? '📙' : /zip|rar|7z/.test(ext) ? '🗜️' : /mp3|wav|m4a|aac|ogg/.test(ext) ? '🎧' : '📎';
+        return '<a class="file-card" href="' + esc(it.url) + '" target="_blank" rel="noopener" download><span class="ic">' + ic + '</span><span><div class="nm">' + esc(it.name || it.titre || 'Fichier') + '</div><div class="sz">' + taille(it.size) + ' · Télécharger ⬇️</div></span></a>';
+      case 'link':
+        return '<a class="file-card" href="' + esc(it.url) + '" target="_blank" rel="noopener"><span class="ic">🔗</span><span><div class="nm">' + esc(it.titre || it.url) + '</div><div class="sz">Ouvrir le lien ↗</div></span></a>';
+    }
+    return '';
+  };
+
+  /* Galerie publique (radio conservée telle quelle) */
+  var _renderMedias = window.renderMedias;
+  window.renderMedias = function () {
+    try { _renderMedias(); } catch (e) { }
+    var gl = $('galerie-list'); if (!gl) return;
+    var als = albums();
+    if (!als.length) { gl.innerHTML = '<p class="muted">Aucun album pour le moment.</p>'; return; }
+    var list = als.slice().reverse();
+    gl.innerHTML = window.infList('gal', list).map(function (a) {
+      var its = window.infList('galit_' + a.id, a.items || []);
+      var html = its.map(function (it) { return '<div class="gal-item">' + window.mediaEmbed(it) + (it.titre ? '<div class="muted" style="font-size:12px;margin-top:4px">' + esc(it.titre) + '</div>' : '') + '</div>'; }).join('');
+      return '<div class="card" style="margin-bottom:18px"><div style="font-family:var(--display);font-weight:600;font-size:18px;color:var(--bleu)">' + esc(a.titre) + '</div>'
+        + (a.desc ? '<div class="muted" style="font-size:13px;margin:2px 0 10px">' + esc(a.desc) + '</div>' : '<div style="height:8px"></div>')
+        + '<div class="gal-grid">' + (html || '<p class="muted">Album vide.</p>') + '</div>' + window.infMore('galit_' + a.id, (a.items || []).length, false) + '</div>';
+    }).join('') + window.infMore('gal', list.length, false);
+  };
+
+  /* ============================================================
+     3) ENVOI VERS FIREBASE STORAGE
+     ============================================================ */
+  function storage() { return typeof window.recasStorage === 'function' ? window.recasStorage() : null; }
+  var upBox = null;
+  function upRow(label) {
+    var box = $('mediaUp'); if (!box) return { set: function () { }, done: function () { } };
+    var row = document.createElement('div'); row.className = 'up-row';
+    row.innerHTML = '<div>' + esc(label) + '</div><div class="up-bar"><div>0%</div></div>';
+    box.appendChild(row);
+    var bar = row.querySelector('.up-bar>div');
+    return {
+      set: function (p, txt) { bar.style.width = p + '%'; bar.textContent = txt || (Math.round(p) + '%'); },
+      done: function (ok, msg) { bar.style.width = '100%'; bar.style.background = ok ? 'var(--vert,#1b7a39)' : '#cf2e2e'; bar.textContent = ok ? '✓ Envoyé' : (msg || 'Échec'); setTimeout(function () { if (row.parentNode) row.parentNode.removeChild(row); }, ok ? 2500 : 9000); }
+    };
+  }
+  function putFile(path, blob, contentType, prog) {
+    return new Promise(function (resolve, reject) {
+      var st = storage(); if (!st) { reject(new Error('Storage indisponible')); return; }
+      var task = st.ref(path).put(blob, { contentType: contentType });
+      task.on('state_changed', function (s) { if (s.totalBytes) prog.set(s.bytesTransferred / s.totalBytes * 100); },
+        function (e) { reject(e); },
+        function () { task.snapshot.ref.getDownloadURL().then(function (url) { resolve(url); }, reject); });
+    });
+  }
+  function erreurUp(e) {
+    var c = (e && (e.code || e.message)) || 'erreur';
+    return /unauthorized|permission/.test(c) ? 'Refusé par Firebase : publiez les nouvelles règles Storage (fichier REGLES-FIREBASE.txt).' : c;
+  }
+  function typeFichier(f) { return /^video\//.test(f.type) || /\.(mp4|webm|mov|m4v|mkv|3gp)$/i.test(f.name) ? 'video' : /^image\//.test(f.type) ? 'image' : 'file'; }
+
+  /* Envoie une liste de fichiers dans un album (vidéos, fichiers, photos) */
+  window.envoyerMedias = function (albumId, fileList, only) {
+    var alb = album(albumId); if (!alb) { T('Choisissez d\'abord un album'); return Promise.resolve(); }
+    var files = Array.prototype.slice.call(fileList || []);
+    if (!files.length) return Promise.resolve();
+    var chain = Promise.resolve(), ok = 0;
+    function ajouter(item) { var a = album(albumId) || alb; a.items = a.items || []; a.items.push(item); }   // l'album est relu à chaque fois (l'état peut être remplacé par la synchro)
+    files.forEach(function (f) {
+      chain = chain.then(function () {
+        var kind = typeFichier(f);
+        if (only && only !== kind && !(only === 'file' && kind !== 'video' && kind !== 'image')) { T('⚠️ « ' + f.name + ' » ignoré (type non attendu)'); return; }
+        var lim = kind === 'video' ? MAX_VIDEO : kind === 'image' ? 10 * 1048576 : MAX_FILE;
+        if (kind !== 'image' && f.size > lim) { T('⚠️ « ' + f.name + ' » dépasse ' + taille(lim)); return; }
+        var id = uid(kind === 'video' ? 'v' : kind === 'image' ? 'p' : 'f'), prog = upRow(f.name);
+        var safe = f.name.replace(/[^\w.\-]+/g, '_').slice(-80);
+        if (kind === 'image') {
+          return new Promise(function (res) { window.compressImage(f, 1600, function (blob) { res(blob); }); }).then(function (blob) {
+            var path = 'recas/photos/' + albumId + '/' + id + '.webp';
+            return putFile(path, blob, 'image/webp', prog).then(function (url) { ajouter({ id: id, type: 'image', url: url, path: path, titre: '' }); ok++; prog.done(true); });
+          }).catch(function (e) { prog.done(false, erreurUp(e)); T('⚠️ ' + erreurUp(e)); });
+        }
+        var path = (kind === 'video' ? 'recas/videos/' : 'recas/documents/') + albumId + '/' + id + '_' + safe;
+        var ct = kind === 'video' ? (/^video\//.test(f.type) ? f.type : 'video/mp4') : (f.type || 'application/octet-stream');
+        return putFile(path, f, ct, prog).then(function (url) {
+          ajouter({ id: id, type: kind === 'video' ? 'video' : 'file', url: url, path: path, name: f.name, size: f.size, mime: ct, titre: kind === 'video' ? f.name.replace(/\.[^.]+$/, '') : '' });
+          ok++; prog.done(true);
+        }).catch(function (e) { prog.done(false, erreurUp(e)); T('⚠️ ' + erreurUp(e)); });
+      });
+    });
+    return chain.then(function () { if (ok) { window.save(); T('✓ ' + ok + ' fichier(s) ajouté(s) à l\'album'); window.renderAll(); } });
+  };
+  window.choisirMedias = function (inputId, only) {
+    var inp = $(inputId), sel = $('mediaAlbum'); if (!inp) return;
+    var id = sel && sel.value;
+    if (!id) { T('Créez ou choisissez d\'abord un album'); inp.value = ''; return; }
+    window.envoyerMedias(id, inp.files, only).then(function () { inp.value = ''; });
+  };
+
+  /* ============================================================
+     4) LIENS : ajout dans un album
+     ============================================================ */
+  window.addLien = function (albumId) {
+    var a = album(albumId); if (!a) return;
+    var p = parseLien(val('lien_' + albumId));
+    if (!p) { T('Lien non reconnu (YouTube, Facebook, X, TikTok, Instagram, Vimeo ou vidéo directe)'); return; }
+    p.id = uid('it'); p.titre = val('lienT_' + albumId);
+    a.items = a.items || []; a.items.push(p);
+    var l = $('lien_' + albumId); if (l) l.value = ''; var lt = $('lienT_' + albumId); if (lt) lt.value = '';
+    var d = $('lienD_' + albumId); if (d) d.textContent = '';
+    window.save(); T('✓ ' + (NOMS[p.type] || 'Lien') + ' ajouté'); window.renderAll();
+  };
+  window.suppMedia = function (albumId, itemId) {
+    var a = album(albumId); if (!a) return;
+    var it = (a.items || []).find(function (x) { return x.id === itemId; }); if (!it) return;
+    if (!confirm('Supprimer cet élément de l\'album ?')) return;
+    if (it.path) { var st = storage(); if (st) st.ref(it.path).delete().catch(function () { }); }
+    a.items = a.items.filter(function (x) { return x.id !== itemId; });
+    window.save(); T('Élément supprimé'); window.renderAll();
+  };
+  window.suppItem = window.suppMedia;
+  window.suppImage = window.suppMedia;
+
+  /* Admin : albums (liens + glisser-déposer) */
+  window.renderAdminMedias = function () {
+    var r = (window.state.cfg && window.state.cfg.radio) || { type: 'off', url: '', titre: '' };
+    var rd = $('admRadio');
+    if (rd && !rd.contains(document.activeElement)) {
+      var opts = [['off', 'Hors antenne'], ['stream', 'Flux audio (URL .mp3/.aac)'], ['youtube', 'Live YouTube']]
+        .map(function (o) { return '<option value="' + o[0] + '"' + (r.type === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('');
+      rd.innerHTML = '<div class="form-row"><div><label>État</label><select id="rdType">' + opts + '</select></div>'
+        + '<div><label>Titre</label><input type="text" id="rdTitre" value="' + esc(r.titre || '') + '"/></div></div>'
+        + '<div><label>URL (flux audio ou lien YouTube)</label><input type="text" id="rdUrl" value="' + esc(r.url || '') + '" placeholder="https://..."/></div>'
+        + '<button class="btn" onclick="setRadio()" style="margin-top:10px">Enregistrer la radio</button>';
+    }
+    var am = $('admAlbums'); if (am && !am.contains(document.activeElement)) {
+      var als = albums().slice().reverse();
+      am.innerHTML = als.map(function (a) {
+        var items = window.infList('admit_' + a.id, a.items || []).map(function (it) {
+          var apercu = it.type === 'image' ? '<img src="' + esc(it.url) + '" style="width:36px;height:36px;border-radius:6px;object-fit:cover;margin-right:8px"/>' : '';
+          var lib = (NOMS[it.type] || (it.type === 'image' ? 'Photo' : it.type === 'file' ? 'Fichier' : it.type));
+          return '<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)">' + apercu
+            + '<span style="flex:1;font-size:13px;word-break:break-word">' + (ICONES[it.type] || '•') + ' ' + esc(lib) + (it.name ? ' — ' + esc(it.name) : '') + (it.titre && !it.name ? ' — ' + esc(it.titre) : '') + (it.size ? ' <span class="muted">(' + taille(it.size) + ')</span>' : '') + '</span>'
+            + '<button class="btn sm warn" onclick="suppMedia(\'' + a.id + '\',\'' + it.id + '\')">🗑️</button></div>';
+        }).join('') || '<p class="muted" style="font-size:13px">Album vide.</p>';
+        return '<div class="card" style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong>' + esc(a.titre) + '</strong><button class="btn sm warn" onclick="suppAlbum(\'' + a.id + '\')">Supprimer</button></div>'
+          + (a.desc ? '<div class="muted" style="font-size:12px">' + esc(a.desc) + '</div>' : '')
+          + '<div style="margin:10px 0">' + items + window.infMore('admit_' + a.id, (a.items || []).length, false) + '</div>'
+          + '<div class="form-row"><div><label>Lien (YouTube, Facebook, X, TikTok, Instagram…)</label><input type="text" id="lien_' + a.id + '" placeholder="https://..." oninput="detecterLien(\'' + a.id + '\')"/><div id="lienD_' + a.id + '" style="font-size:12px;margin-top:2px"></div></div><div><label>Légende (option)</label><input type="text" id="lienT_' + a.id + '"/></div></div>'
+          + '<button class="btn sm" onclick="addLien(\'' + a.id + '\')">+ Ajouter le lien</button>'
+          + '<hr class="s"/><div class="drop" ondrop="dropMedias(event,\'' + a.id + '\')" ondragover="dragOver(event)" ondragleave="dragLeave(event)" style="border:2px dashed var(--line);border-radius:10px;padding:18px;text-align:center;color:var(--muted)">'
+          + '📂 Glissez ici vos photos, vidéos ou fichiers, ou utilisez l\'onglet « 📷 Caméra &amp; fichiers ».</div>';
+      }).join('') || '<p class="muted">Aucun album. Créez-en un ci-dessus.</p>';
+    }
+    majSelectAlbum();
+  };
+  window.dropMedias = function (ev, albumId) {
+    ev.preventDefault(); ev.stopPropagation(); ev.currentTarget.classList.remove('drag');
+    if (ev.dataTransfer) window.envoyerMedias(albumId, ev.dataTransfer.files);
+  };
+  window.dropPhotos = window.dropMedias;
+
+  /* ============================================================
+     5) ONGLET « CAMÉRA & FICHIERS »
+     ============================================================ */
+  function majSelectAlbum() {
+    var sel = $('mediaAlbum'); if (!sel) return;
+    var cur = sel.value, als = albums();
+    var html = als.slice().reverse().map(function (a) { return '<option value="' + a.id + '">' + esc(a.titre) + '</option>'; }).join('') || '<option value="">(aucun album — créez-en un)</option>';
+    if (sel.getAttribute('data-sig') !== html) { sel.innerHTML = html; sel.setAttribute('data-sig', html); if (cur && als.some(function (a) { return a.id === cur; })) sel.value = cur; }
+  }
+  window.creerAlbumRapide = function () {
+    var t = (prompt('Nom du nouvel album :', 'Caméra ' + new Date().toLocaleDateString('fr-FR')) || '').trim(); if (!t) return;
+    var id = 'alb' + Date.now(); albums().push({ id: id, titre: t, desc: '', date: Date.now(), items: [] });
+    window.save(); window.renderAll(); majSelectAlbum(); var sel = $('mediaAlbum'); if (sel) sel.value = id; T('Album créé');
+  };
+
+  var CAM = { stream: null, rec: null, chunks: [], facing: 'environment', blob: null, kind: null, mime: '', t0: 0, timer: null, url: null };
+
+  function camUI() {
+    var host = $('camPane'); if (!host || host.getAttribute('data-ready')) return;
+    host.setAttribute('data-ready', '1');
+    host.innerHTML =
+      '<div class="card"><h4>📂 Album de destination</h4>'
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap"><select id="mediaAlbum" style="flex:1;min-width:180px"></select><button class="btn alt" onclick="creerAlbumRapide()">+ Nouvel album</button></div>'
+      + '<div class="muted" style="font-size:12px;margin-top:6px">Tout ce que vous ajoutez ci-dessous est gardé dans cet album et visible dans la page « Médias ».</div></div>'
+      + '<div class="card" style="margin-top:14px"><h4>⬆️ Ajouter depuis l\'appareil</h4>'
+      + '<div class="cam-btns" style="justify-content:flex-start">'
+      + '<button class="btn" onclick="document.getElementById(\'fVideo\').click()">🎬 Choisir des vidéos</button>'
+      + '<button class="btn" onclick="document.getElementById(\'fFichier\').click()">📎 Choisir des fichiers</button>'
+      + '<button class="btn alt" onclick="document.getElementById(\'fPhoto\').click()">🖼️ Choisir des photos</button></div>'
+      + '<input type="file" id="fVideo" accept="video/*" multiple style="display:none" onchange="choisirMedias(\'fVideo\',\'video\')"/>'
+      + '<input type="file" id="fFichier" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,.rar,.7z,audio/*" multiple style="display:none" onchange="choisirMedias(\'fFichier\',\'file\')"/>'
+      + '<input type="file" id="fPhoto" accept="image/*" multiple style="display:none" onchange="choisirMedias(\'fPhoto\',\'image\')"/>'
+      + '<div class="muted" style="font-size:12px">Vidéos : 200 Mo maximum · Fichiers : 20 Mo maximum · Photos : réduites automatiquement.</div>'
+      + '<div id="mediaUp" style="margin-top:8px"></div></div>'
+      + '<div class="card" style="margin-top:14px"><h4>📷 Caméra</h4>'
+      + '<div id="camMsg" class="muted" style="font-size:13px;margin-bottom:8px">Touchez « Démarrer la caméra » et autorisez l\'accès à la caméra et au micro.</div>'
+      + '<div class="cam-wrap" id="camWrap" style="display:none"><video id="camVideo" autoplay playsinline muted></video><div class="cam-rec" id="camRec">● <span id="camTime">00:00</span></div></div>'
+      + '<div class="cam-btns" id="camBtns">'
+      + '<button class="btn" id="bCamStart" onclick="camStart()">▶️ Démarrer la caméra</button>'
+      + '<button class="btn alt" id="bCamSwitch" onclick="camSwitch()" style="display:none">🔄 Changer de caméra</button>'
+      + '<button class="btn gold" id="bCamRec" onclick="camRecord()" style="display:none">⏺ Filmer</button>'
+      + '<button class="btn" id="bCamPhoto" onclick="camPhoto()" style="display:none">📸 Photo</button>'
+      + '<button class="btn warn" id="bCamStop" onclick="camStop()" style="display:none">⏻ Éteindre</button></div>'
+      + '<div id="camPreview" style="display:none;margin-top:10px;text-align:center"></div>'
+      + '<hr class="s"/><div class="muted" style="font-size:12px;margin-bottom:6px">Si la caméra intégrée ne marche pas sur votre appareil, utilisez l\'application caméra du téléphone :</div>'
+      + '<div class="cam-btns" style="justify-content:flex-start"><button class="btn alt" onclick="document.getElementById(\'cVideo\').click()">🎥 Filmer avec le téléphone</button>'
+      + '<button class="btn alt" onclick="document.getElementById(\'cPhoto\').click()">📸 Photo avec le téléphone</button></div>'
+      + '<input type="file" id="cVideo" accept="video/*" capture="environment" style="display:none" onchange="choisirMedias(\'cVideo\',\'video\')"/>'
+      + '<input type="file" id="cPhoto" accept="image/*" capture="environment" style="display:none" onchange="choisirMedias(\'cPhoto\',\'image\')"/></div>';
+    majSelectAlbum();
+  }
+
+  function camMsg(t) { var e = $('camMsg'); if (e) e.textContent = t; }
+  function show(id, on, disp) { var e = $(id); if (e) e.style.display = on ? (disp || '') : 'none'; }
+  function camButtons(live, recording) {
+    show('camWrap', live); show('bCamStart', !live); show('bCamSwitch', live && !recording);
+    show('bCamRec', live); show('bCamPhoto', live && !recording); show('bCamStop', live && !recording);
+    var b = $('bCamRec'); if (b) b.textContent = recording ? '⏹ Arrêter' : '⏺ Filmer';
+  }
+  function bestMime() {
+    if (!window.MediaRecorder) return '';
+    return ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4;codecs=avc1,mp4a', 'video/mp4'].find(function (m) { try { return MediaRecorder.isTypeSupported(m); } catch (e) { return false; } }) || '';
+  }
+  function clearPreview() {
+    if (CAM.url) { try { URL.revokeObjectURL(CAM.url); } catch (e) { } CAM.url = null; }
+    CAM.blob = null; CAM.kind = null;
+    var p = $('camPreview'); if (p) { p.style.display = 'none'; p.innerHTML = ''; }
+  }
+  window.camStart = function () {
+    clearPreview();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { camMsg('⚠️ La caméra intégrée n\'est pas disponible ici (il faut une connexion sécurisée https). Utilisez les boutons « avec le téléphone » ci-dessous.'); return; }
+    camMsg('Ouverture de la caméra…');
+    var base = { video: { facingMode: CAM.facing, width: { ideal: 1280 }, height: { ideal: 720 } } };
+    navigator.mediaDevices.getUserMedia(Object.assign({ audio: true }, base))
+      .catch(function () { return navigator.mediaDevices.getUserMedia(base); })    // sans micro si refusé
+      .then(function (s) {
+        CAM.stream = s; var v = $('camVideo'); v.srcObject = s; v.muted = true; v.play().catch(function () { });
+        camButtons(true, false);
+        camMsg(s.getAudioTracks().length ? 'Caméra prête (micro actif).' : 'Caméra prête (sans micro).');
+      }).catch(function (e) {
+        var n = e && e.name;
+        camMsg(n === 'NotAllowedError' ? '⚠️ Accès refusé : autorisez la caméra dans les réglages du navigateur, puis réessayez.' : n === 'NotFoundError' ? '⚠️ Aucune caméra détectée sur cet appareil.' : '⚠️ Impossible d\'ouvrir la caméra : ' + ((e && e.message) || n));
+        camButtons(false, false);
+      });
+  };
+  window.camStop = function () {
+    if (CAM.rec && CAM.rec.state !== 'inactive') { try { CAM.rec.onstop = null; CAM.rec.stop(); } catch (e) { } }
+    CAM.rec = null; clearInterval(CAM.timer);
+    if (CAM.stream) { CAM.stream.getTracks().forEach(function (t) { t.stop(); }); CAM.stream = null; }
+    var v = $('camVideo'); if (v) v.srcObject = null;
+    var r = $('camRec'); if (r) r.style.display = 'none';
+    camButtons(false, false);
+  };
+  window.camSwitch = function () {
+    if (CAM.rec && CAM.rec.state === 'recording') return;
+    CAM.facing = CAM.facing === 'user' ? 'environment' : 'user';
+    if (CAM.stream) { CAM.stream.getTracks().forEach(function (t) { t.stop(); }); CAM.stream = null; }
+    window.camStart();
+  };
+  function tick() {
+    var s = Math.floor((Date.now() - CAM.t0) / 1000), e = $('camTime');
+    if (e) e.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+    if (s >= MAX_REC_SEC) window.camRecord();
+  }
+  window.camRecord = function () {
+    if (!CAM.stream) return;
+    if (CAM.rec && CAM.rec.state === 'recording') { CAM.rec.stop(); return; }
+    if (!window.MediaRecorder) { camMsg('⚠️ L\'enregistrement vidéo n\'est pas pris en charge par ce navigateur. Utilisez « Filmer avec le téléphone ».'); return; }
+    clearPreview();
+    var mime = bestMime(), opts = { videoBitsPerSecond: 2500000 }; if (mime) opts.mimeType = mime;
+    try { CAM.rec = new MediaRecorder(CAM.stream, opts); } catch (e) { try { CAM.rec = new MediaRecorder(CAM.stream); } catch (e2) { camMsg('⚠️ Enregistrement impossible : ' + e2.message); return; } }
+    CAM.chunks = []; CAM.mime = (CAM.rec.mimeType || mime || 'video/webm').split(';')[0];
+    CAM.rec.ondataavailable = function (ev) { if (ev.data && ev.data.size) CAM.chunks.push(ev.data); };
+    CAM.rec.onstop = function () {
+      clearInterval(CAM.timer); show('camRec', false); camButtons(true, false);
+      CAM.blob = new Blob(CAM.chunks, { type: CAM.mime }); CAM.kind = 'video'; CAM.url = URL.createObjectURL(CAM.blob);
+      showPreview();
+    };
+    CAM.rec.start(1000); CAM.t0 = Date.now(); CAM.timer = setInterval(tick, 500); tick();
+    show('camRec', true, 'block'); camButtons(true, true); camMsg('Enregistrement en cours… (maximum ' + (MAX_REC_SEC / 60) + ' min)');
+  };
+  window.camPhoto = function () {
+    var v = $('camVideo'); if (!CAM.stream || !v || !v.videoWidth) { camMsg('⚠️ La caméra n\'est pas encore prête.'); return; }
+    clearPreview();
+    var w = v.videoWidth, h = v.videoHeight, k = Math.min(1, 1920 / Math.max(w, h));
+    var cv = document.createElement('canvas'); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+    cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
+    cv.toBlob(function (b) { CAM.blob = b; CAM.kind = 'image'; CAM.mime = 'image/jpeg'; CAM.url = URL.createObjectURL(b); showPreview(); }, 'image/jpeg', 0.9);
+  };
+  function showPreview() {
+    var p = $('camPreview'); if (!p || !CAM.blob) return;
+    p.style.display = 'block';
+    p.innerHTML = '<div class="muted" style="font-size:13px;margin-bottom:6px">Aperçu (' + (CAM.kind === 'video' ? 'vidéo' : 'photo') + ', ' + taille(CAM.blob.size) + ') — pas encore enregistré :</div>'
+      + (CAM.kind === 'video' ? '<video controls playsinline src="' + CAM.url + '" style="width:100%;max-width:640px;border-radius:10px;background:#000"></video>'
+        : '<img src="' + CAM.url + '" style="width:100%;max-width:640px;border-radius:10px"/>')
+      + '<div class="cam-btns"><button class="btn" onclick="camSauver()">💾 Garder dans le site</button>'
+      + '<button class="btn alt" onclick="camTelecharger()">⬇️ Télécharger</button>'
+      + '<button class="btn warn" onclick="camJeter()">🗑️ Refaire</button></div>';
+    camMsg(CAM.kind === 'video' ? 'Vidéo prête : regardez-la, puis gardez-la dans le site.' : 'Photo prise : gardez-la dans le site ou refaites-la.');
+  }
+  window.camJeter = function () { clearPreview(); camMsg(CAM.stream ? 'Caméra prête.' : 'Touchez « Démarrer la caméra ».'); };
+  window.camTelecharger = function () {
+    if (!CAM.blob) return;
+    var a = document.createElement('a'); a.href = CAM.url;
+    a.download = 'RECAS-' + new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19) + (CAM.kind === 'video' ? (/mp4/.test(CAM.mime) ? '.mp4' : '.webm') : '.jpg'); a.click();
+  };
+  window.camSauver = function () {
+    if (!CAM.blob) return;
+    var sel = $('mediaAlbum'), id = sel && sel.value;
+    if (!id) { // aucun album : on en crée un automatiquement
+      id = 'alb' + Date.now(); albums().push({ id: id, titre: 'Caméra', desc: 'Photos et vidéos prises avec la caméra du site', date: Date.now(), items: [] });
+      window.save(); majSelectAlbum(); if ($('mediaAlbum')) $('mediaAlbum').value = id;
+    }
+    var ext = CAM.kind === 'video' ? (/mp4/.test(CAM.mime) ? 'mp4' : 'webm') : 'jpg';
+    var f = new File([CAM.blob], 'camera-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.' + ext, { type: CAM.mime });
+    camMsg('Envoi en cours…');
+    window.envoyerMedias(id, [f], CAM.kind === 'video' ? 'video' : 'image').then(function () { clearPreview(); camMsg('✓ Gardé dans l\'album. Vous pouvez filmer ou photographier à nouveau.'); });
+  };
+
+  /* La caméra s'éteint quand on quitte l'onglet, la page ou le site */
+  document.querySelectorAll('.admin-side button').forEach(function (b) { b.addEventListener('click', function () { if (b.dataset.adm !== 'camera') window.camStop(); }); });
+  window.addEventListener('pagehide', function () { window.camStop(); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden && CAM.stream && !(CAM.rec && CAM.rec.state === 'recording')) window.camStop(); });
+
+  camUI();
+  console.log('RECAS : module médias prêt (liens, fichiers, vidéos, caméra).');
+})();
