@@ -1,8 +1,9 @@
-/* RECAS — service worker (v5).
+/* RECAS — service worker (v6).
    N'intercepte QUE les fichiers du site (jamais Firebase/Google).
-   La mise en cache initiale ne bloque plus si un fichier manque. */
-const CACHE = 'recas-v5';
-const ASSETS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
+   Scripts et pages : réseau d'abord (toujours la dernière version), cache si hors-ligne.
+   Images/icônes : cache d'abord. */
+const CACHE = 'recas-v6';
+const ASSETS = ['./', './index.html', './firebase-config.js', './recas-scale.js', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(
@@ -23,8 +24,14 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;   // laisse passer Firebase, gstatic, googleapis…
-  if (req.mode === 'navigate') {                // page : réseau d'abord, cache si hors-ligne
-    e.respondWith(fetch(req).catch(() => caches.match('./index.html')));
+  const reseauDabord = req.mode === 'navigate' || /\.(js|json|html)$/.test(url.pathname);
+  if (reseauDabord) {
+    e.respondWith(
+      fetch(req).then(res => {
+        if (res && res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {}); }
+        return res;
+      }).catch(() => caches.match(req).then(r => r || caches.match('./index.html')))
+    );
     return;
   }
   e.respondWith(caches.match(req).then(r => r || fetch(req).catch(() => r)));

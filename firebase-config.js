@@ -1,6 +1,6 @@
 /* ============================================================
    RECAS — Synchronisation temps réel (Firebase « compat »)
-   Projet : recas-diaspora
+   Projet : recas-diaspora-5dafa
    ------------------------------------------------------------
    ⚠️ NE PAS ajouter de "import" ici : ce fichier est chargé
    comme script classique. index.html charge déjà le SDK Firebase
@@ -60,7 +60,7 @@ function notify(m){
 
     function pushNow(){
       var snap = {};                                   // copie de l'état SANS les identifiants admin
-      for (var k in window.state) { if (k !== "auth") snap[k] = window.state[k]; }
+      for (var k in window.state) { if (k !== "auth" && k !== "membres" && k !== "cotis") snap[k] = window.state[k]; }   // adhérents/cotisations = collections dédiées (recas-scale.js)
       ref.set({ state: JSON.stringify(snap), writer: clientId, ts: Date.now() })
         .then(function(){ window.RECAS_FB_STATUS = "ok"; })
         .catch(function(e){ window.RECAS_FB_STATUS = "error:" + (e.code || e.message); notify("⚠️ Envoi temps réel échoué : " + (e.code || e.message)); });
@@ -77,6 +77,8 @@ function notify(m){
       try {
         var incoming = JSON.parse(data.state);
         incoming.auth = (window.state && window.state.auth) ? window.state.auth : incoming.auth;  // identifiants admin = locaux uniquement
+        incoming.membres = (window.state && window.state.membres) || [];   // caches locaux conservés
+        incoming.cotis   = (window.state && window.state.cotis)   || [];
         applyingRemote = true;
         window.state = incoming;
         if (typeof renderAll === "function") renderAll();
@@ -100,7 +102,7 @@ function notify(m){
     };
     if (typeof _save !== "function") notify("⚠️ Site pas tout à fait prêt, rechargez la page.");
 
-    console.log("RECAS : Firebase compat initialisé (projet recas-diaspora).");
+    console.log("RECAS : Firebase compat initialisé (projet recas-diaspora-5dafa).");
   } catch (e) {
     window.RECAS_FB_STATUS = "fatal:" + e.message;
     notify("⚠️ Firebase non initialisé : " + e.message);
@@ -109,13 +111,7 @@ function notify(m){
 })();
 
 /* ============================================================
-   RAPPEL — console Firebase du projet recas-diaspora :
+   RAPPEL — console Firebase (projet recas-diaspora-5dafa) :
    1) Firestore Database → Créer une base de données.
-   2) Règles → coller puis Publier :
-   rules_version = '2';
-   service cloud.firestore {
-     match /databases/{database}/documents {
-       match /recas_app/{id} { allow read, write: if true; }
-     }
-   }
+   2) Règles → coller le contenu de REGLES-FIREBASE.txt puis Publier.
    ============================================================ */

@@ -884,6 +884,8 @@ hr.s{border:0;border-top:1px solid var(--line);margin:18px 0}
           <div class="card" style="margin-bottom:14px"><h4>💾 Sauvegarde et restauration</h4>
             <p class="muted" style="font-size:13px">Téléchargez régulièrement une sauvegarde complète. En cas de problème, restaurez ce fichier pour tout récupérer.</p>
             <button class="btn" onclick="exporterJSON()">⬇️ Télécharger la sauvegarde</button>
+            <button class="btn alt" onclick="recalculerCompteurs()" title="Relit la base et recalcule les totaux">🔄 Recalculer les compteurs</button>
+            <button class="btn alt" onclick="importerDonneesAppareil()" title="Envoie dans la base en ligne les adhérents enregistrés sur cet appareil avant la mise à jour">📲 Importer les données de cet appareil</button>
             <input type="file" id="impJSON" accept="application/json" style="display:none" onchange="importerJSON(this)"/>
             <button class="btn alt" onclick="document.getElementById('impJSON').click()">⬆️ Restaurer une sauvegarde</button>
           </div>
@@ -997,8 +999,11 @@ const DEFAULT={
   membres:[], cotis:[], rapatriements:[], annonces:[], evt:[], msgs:[], albums:[], presences:[], demandes:[], reunions:[], rapports:[],
   auth:{user:'recas', pass:'recas2026'}
 };
-function load(){ try{const r=localStorage.getItem(STORE_KEY); if(r) return JSON.parse(r);}catch(e){} return JSON.parse(JSON.stringify(DEFAULT)); }
-function save(){ localStorage.setItem(STORE_KEY, JSON.stringify(state)); try{bc.postMessage('refresh');}catch(e){} if(typeof window.onStateSaved==='function'){ try{window.onStateSaved();}catch(e){} } }
+function load(){ try{const r=localStorage.getItem(STORE_KEY); if(r){ const o=JSON.parse(r);
+  if((o.membres&&o.membres.length)||(o.cotis&&o.cotis.length)){ try{ if(!localStorage.getItem('recas_legacy_v1')) localStorage.setItem('recas_legacy_v1', JSON.stringify({membres:o.membres||[],cotis:o.cotis||[]})); }catch(e){} }
+  o.membres=[]; o.cotis=[]; return o; }}catch(e){} return JSON.parse(JSON.stringify(DEFAULT)); }
+function slimState(){ var o={}; for(var k in state){ if(k!=='membres'&&k!=='cotis') o[k]=state[k]; } return o; }
+function save(){ try{ localStorage.setItem(STORE_KEY, JSON.stringify(slimState())); }catch(e){} try{bc.postMessage('refresh');}catch(e){} if(typeof window.onStateSaved==='function'){ try{window.onStateSaved();}catch(e){} } }
 var state=load(); window.state=state;
 for(const k in DEFAULT){ if(state[k]===undefined) state[k]=JSON.parse(JSON.stringify(DEFAULT[k])); }
 for(const k in DEFAULT.cfg){ if(state.cfg[k]===undefined) state.cfg[k]=JSON.parse(JSON.stringify(DEFAULT.cfg[k])); }
@@ -1020,8 +1025,8 @@ function copier(t){ navigator.clipboard.writeText(t.trim()); toast('✓ Copié :
 /* statut membre : à jour si cotisation confirmée dans la période */
 function periodeMs(){ return state.cfg.modele==='mensuelle' ? 31*864e5 : 366*864e5; }
 function derniereCotis(num){
-  const c=state.cotis.filter(x=>x.num===num && x.statut==='Confirmée').sort((a,b)=>b.date-a.date)[0];
-  return c||null;
+  const m=window.RDB?RDB.mem(num):null;
+  return (m&&m.derniereCotis)?{date:m.derniereCotis, montant:m.dernierMontant||0}:null;
 }
 function aJour(num){
   const c=derniereCotis(num);
@@ -1038,25 +1043,26 @@ function go(p){
   window.scrollTo({top:0,behavior:'smooth'});
   if(location.hash!=='#'+p) history.replaceState(null,'','#'+p);
   if(p==='admin' && state.auth.logged) showDash();
+  if(p==='membres' && typeof renderMembres==='function') renderMembres();
 }
 document.querySelectorAll('nav.menu button').forEach(b=>b.onclick=()=>go(b.dataset.page));
 document.getElementById('hamb').onclick=()=>document.getElementById('menu').classList.toggle('open');
 window.addEventListener('hashchange',()=>{const h=location.hash.slice(1); if(h && document.getElementById('page-'+h)) go(h);});
-try{ var bc=new BroadcastChannel('recas_sync'); bc.onmessage=()=>{state=load(); renderAll();}; }catch(e){ var bc={postMessage(){}}; }
+try{ var bc=new BroadcastChannel('recas_sync'); bc.onmessage=()=>{var _m=state.membres,_c=state.cotis; state=load(); state.membres=_m; state.cotis=_c; window.state=state; renderAll();}; }catch(e){ var bc={postMessage(){}}; }
 
 /* ==================== RENDU PUBLIC ==================== */
-function paysCouverts(){ return [...new Set(state.membres.map(m=>m.pays).filter(Boolean))]; }
+function paysCouverts(){ const p=(window.RDB&&RDB.stats.pays)||{}; return Object.keys(p).filter(k=>p[k]>0); }
 function soldeCaisse(){
-  const recu=state.cotis.filter(c=>c.statut==='Confirmée').reduce((s,c)=>s+(+c.montant||0),0);
+  const recu=cotisRecues();
   const sortie=state.rapatriements.reduce((s,r)=>s+(+r.montant||0),0);
   return (+state.cfg.soldeInit||0)+recu-sortie;
 }
-function cotisRecues(){ return state.cotis.filter(c=>c.statut==='Confirmée').reduce((s,c)=>s+(+c.montant||0),0); }
+function cotisRecues(){ return (window.RDB&&+RDB.stats.cotisSum)||0; }
 
 function renderAccueil(){
   document.getElementById('heroTitle').textContent=state.cfg.titre;
   document.getElementById('heroLead').textContent=state.cfg.lead;
-  document.getElementById('kpi-mem').textContent=state.membres.length;
+  document.getElementById('kpi-mem').textContent=((window.RDB&&RDB.stats.membres)||0).toLocaleString('fr-FR');
   document.getElementById('kpi-pays').textContent=paysCouverts().length;
   document.getElementById('kpi-rap').textContent=state.rapatriements.length;
   document.getElementById('kpi-caisse').textContent=eur(soldeCaisse());
@@ -1168,7 +1174,7 @@ function infObserve(){
   if(!infObs){
     infObs=new IntersectionObserver(function(es){
       var changed=false;
-      es.forEach(function(e){ if(e.isIntersecting){ var k=e.target.dataset.key; infShown[k]=(infShown[k]||INF_BATCH)+INF_BATCH; infObs.unobserve(e.target); changed=true; } });
+      es.forEach(function(e){ if(e.isIntersecting){ var k=e.target.dataset.key; infObs.unobserve(e.target); if(window.RDB&&RDB.isList(k)){ RDB.loadMore(k); } else { infShown[k]=(infShown[k]||INF_BATCH)+INF_BATCH; changed=true; } } });
       if(changed) renderAll();
     }, { rootMargin:'250px' });
   }
@@ -1522,7 +1528,7 @@ function enregistrerCotisation(){
   if(!nom){ toast('⚠️ Indiquez le nom du membre'); return; }
   if(!montant||montant<=0){ toast('⚠️ Choisissez un montant'); return; }
   const moyen={bizum:'Bizum',virement:'Virement',especes:'Espèces'}[pm];
-  state.cotis.push({ id:'c'+Date.now(), date:Date.now(), nom, num, montant, moyen, statut:'En attente' }); save();
+  if(window.RDB) RDB.addCotis({ nom, num:(num||'').toUpperCase(), montant, moyen, statut:'En attente' }).catch(function(e){ toast('⚠️ Enregistrement impossible : '+((e&&(e.code||e.message))||'erreur')); }); else toast('⚠️ Connexion requise');
   const inst = pm==='bizum' ? `Envoyez <strong>${montant} €</strong> par Bizum au <strong>${esc(state.cfg.bizum)}</strong>.`
     : pm==='virement' ? `Virez <strong>${montant} €</strong> sur l'IBAN <strong>${esc(state.cfg.iban)}</strong> (motif : ${esc(num||nom)}).`
     : `Remettez <strong>${montant} €</strong> en espèces au trésorier lors d'une réunion (un reçu vous sera remis).`;
@@ -1584,27 +1590,7 @@ document.querySelectorAll('.admin-side button').forEach(b=>b.onclick=()=>{
 
 function renderAdmin(){
   renderAdminMedias(); renderCharts();
-  const jour=state.membres.filter(m=>aJour(m.num)).length;
-  document.getElementById('aKpiMem').textContent=state.membres.length;
-  document.getElementById('aKpiJour').textContent=jour;
-  document.getElementById('aKpiRetard').textContent=state.membres.length-jour;
-  document.getElementById('aKpiSolde').textContent=eur(soldeCaisse());
-  // membres
-  const _filM=(val('filMem')||'').toLowerCase().trim(); const _cmp=(a,b)=>((a.nom||'')+' '+(a.prenom||'')).localeCompare((b.nom||'')+' '+(b.prenom||''),'fr',{sensitivity:'base'}); const _memList=(_filM?state.membres.filter(m=>((m.num||'')+' '+(m.prenom||'')+' '+(m.nom||'')+' '+(m.ville||'')+' '+(m.pays||'')+' '+(m.tel||'')).toLowerCase().includes(_filM)):[...state.membres]).sort(_cmp);
-  document.querySelector('#aMemTable tbody').innerHTML=(infList('amem',_memList).map(m=>{
-    const j=aJour(m.num);
-    return `<tr><td><strong>${esc(m.num)}</strong></td><td>${esc((m.prenom||'')+' '+m.nom)}</td><td>${esc(m.ville||'—')}${m.pays?' · '+esc(m.pays):''}</td><td>${esc(m.tel||'—')}</td><td>${fmtDate(m.date)}</td>
-    <td><span class="pill ${j?'ok':'late'}">${j?'À jour':'En retard'}</span></td>
-    <td><button class="btn sm alt" onclick="carteAdherentPDF('${m.num}')" title="Carte d'adhérent">🪪</button> <button class="btn sm alt" onclick="editMembre('${m.num}')">✏️</button> <button class="btn sm warn" onclick="suppMembre('${m.num}')">🗑️</button></td></tr>`;
-  }).join('')||'<tr><td colspan="7" class="muted center">Aucun membre</td></tr>')+infMore('amem',_memList.length,true,7);
-  const dl=document.getElementById('memNums'); if(dl) dl.innerHTML=state.membres.map(m=>`<option value="${esc(m.num)}">${esc((m.prenom||'')+' '+m.nom)}</option>`).join('');
-  // cotisations
-  const _filC=(val('filCot')||'').toLowerCase().trim(); let cotL=[...state.cotis].sort((a,b)=>(a.nom||'').localeCompare(b.nom||'','fr',{sensitivity:'base'})||b.date-a.date); if(_filC) cotL=cotL.filter(c=>((c.nom||'')+' '+(c.num||'')+' '+(c.moyen||'')+' '+(c.statut||'')).toLowerCase().includes(_filC));
-  document.querySelector('#aCotTable tbody').innerHTML=(infList('acot',cotL).map(c=>`
-    <tr><td>${fmtDate(c.date)}</td><td>${esc(c.nom)}${c.num?' · '+esc(c.num):''}</td><td><strong>${eur(c.montant)}</strong></td><td>${esc(c.moyen)}${c.periode?' · '+esc(c.periode):''}</td>
-    <td><span class="pill ${c.statut==='Confirmée'?'ok':'wait'}">${esc(c.statut)}</span></td>
-    <td>${c.statut!=='Confirmée'?`<button class="btn sm" onclick="confirmerCotis('${c.id}')">✓ Confirmer</button>`:`<button class="btn sm alt" onclick="recuCotisationPDF('${c.id}')">📄 Reçu</button>`} <button class="btn sm alt" onclick="editCotis('${c.id}')">✏️</button> <button class="btn sm warn" onclick="suppCotis('${c.id}')">🗑️</button></td></tr>`).join('')
-    ||'<tr><td colspan="6" class="muted center">Aucune cotisation</td></tr>')+infMore('acot',cotL.length,true,6);
+  if(window.RDB_renderAdminTables) RDB_renderAdminTables();
   // rapatriements
   document.getElementById('aRapList').innerHTML=(infList('arap',state.rapatriements).map(r=>`
     <div style="padding:10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;display:flex;gap:10px;align-items:center">
@@ -1861,8 +1847,8 @@ function installerApp(){
 if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(function(){}); }
 
 /* hooks filtres */
-document.getElementById('memSearch').addEventListener('input',renderMembres);
-document.getElementById('memFilter').addEventListener('change',renderMembres);
+document.getElementById('memSearch').addEventListener('input',function(){ renderMembres(); });
+document.getElementById('memFilter').addEventListener('change',function(){ renderMembres(); });
 
 /* ==================== INIT ==================== */
 function init(){
@@ -2168,7 +2154,7 @@ function feuillePresencePDF(sid){
       doc.text(s.titre,14,40);
       doc.setTextColor(90,90,90); doc.setFont('helvetica','normal'); doc.setFontSize(10);
       doc.text('Date : '+s.date,14,47);
-      var mem=(state.membres||[]).slice().sort(function(a,b){ return ((a.nom||'')+' '+(a.prenom||'')).localeCompare((b.nom||'')+' '+(b.prenom||''),'fr',{sensitivity:'base'}); });
+      var mem=(window.RDB?RDB.sheet():[]);
       doc.text('Presents : '+(s.presents||[]).length+' / '+mem.length,14,53);
       var y=64;
       doc.setFontSize(9); doc.setTextColor(40,40,40); doc.setFont('helvetica','bold');
@@ -2193,7 +2179,6 @@ function feuillePresencePDF(sid){
 /* ==================== 6. COMPTABILITÉ ==================== */
 function comptaAnnees(){
   var y = {};
-  (state.cotis||[]).forEach(function(c){ y[new Date(c.date).getFullYear()] = 1; });
   (state.rapatriements||[]).forEach(function(r){ if(r.date) y[new Date(r.date).getFullYear()] = 1; });
   y[new Date().getFullYear()] = 1;
   return Object.keys(y).sort(function(a,b){ return b-a; });
@@ -2208,7 +2193,7 @@ function renderCompta(){
     if(cur && annees.indexOf(cur)>=0) sel.value = cur;
   }
   var an = +(sel.value || annees[0]);
-  var cot = (state.cotis||[]).filter(function(c){ return c.statut==='Confirmée' && new Date(c.date).getFullYear()===an; });
+  var cot = window.RDB ? RDB.cotAn(an) : [];
   var rap = (state.rapatriements||[]).filter(function(r){ return r.date && new Date(r.date).getFullYear()===an; });
   var recettes = cot.reduce(function(s,c){ return s + (+c.montant||0); }, 0);
   var depenses = rap.reduce(function(s,r){ return s + (+r.cout||0); }, 0);
@@ -2241,7 +2226,7 @@ function bilanPDF(){
     try{
       var jsPDF=window.jspdf.jsPDF; var doc=new jsPDF({unit:'mm',format:'a4'});
       var bleu=[21,54,107], orange=[232,130,30], vert=[27,122,57];
-      var cot=(state.cotis||[]).filter(function(c){ return c.statut==='Confirmée' && new Date(c.date).getFullYear()===an; });
+      var cot = window.RDB ? RDB.cotAn(an) : [];
       var rap=(state.rapatriements||[]).filter(function(r){ return r.date && new Date(r.date).getFullYear()===an; });
       var recettes=cot.reduce(function(s,c){return s+(+c.montant||0);},0);
       var depenses=rap.reduce(function(s,r){return s+(+r.cout||0);},0);
@@ -2550,5 +2535,6 @@ init();
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
 <script src="firebase-config.js"></script>
+<script src="recas-scale.js"></script>
 </body>
 </html>
