@@ -10,9 +10,10 @@
       est assurée par les règles (RLS) du fichier SQL.
    ⚠️ Script classique, pas de « import ». Chargé APRÈS supabase.min.js.
    ============================================================ */
-var SUPABASE_URL = "https://xrkhuabllwoaxadndxdk.supabase.co";   // ← remplacer par l'URL du projet
-var SUPABASE_KEY = "sb_publishable_vzidSJuZTMBPS9u9reajow_TNMeWUhK";                                      // ← remplacer par la clé publishable / anon
+var SUPABASE_URL = "https://VOTRE-PROJET.supabase.co";   // ← remplacer par l'URL du projet
+var SUPABASE_KEY = "VOTRE_CLE_PUBLISHABLE";                                      // ← remplacer par la clé publishable / anon
 var RECAS_ADMIN_DOMAIN = "recas.app";   // l'identifiant « admin1 » devient admin1@recas.app dans Supabase Auth
+var RECAS_VAPID_PUBLIC_KEY = "";         // notifications push (facultatif) : clé publique VAPID — voir LISEZ-MOI-SUPABASE.md, section « Notifications »
 var RECAS_MAX_VIDEO_MB = 50;            // plan gratuit Supabase : 50 Mo max par fichier (mettre plus si vous passez au plan Pro)
 
 (function () {
@@ -77,7 +78,7 @@ var RECAS_MAX_VIDEO_MB = 50;            // plan gratuit Supabase : 50 Mo max par
   sb.auth.onAuthStateChange(function (ev, s) { setTimeout(function () { onSession(s, ev); }, 0); });
 
   window.loginAdmin = function () {
-    var u = (window.val('admUser') || '').trim() || 'admin1', p = window.val('admPass') || '';   // un seul mot de passe : l'identifiant est fixe (admin1)
+    var u = (window.val('admUser') || '').trim(), p = window.val('admPass') || '';
     var err = document.getElementById('admErr');
     if (!u || !p) { if (err) err.style.display = 'block'; return; }
     sb.auth.signInWithPassword({ email: emailOf(u), password: p }).then(function (r) {
@@ -197,11 +198,6 @@ var RECAS_MAX_VIDEO_MB = 50;            // plan gratuit Supabase : 50 Mo max par
   setInterval(function () { if (!document.hidden) pull(); }, isAdminSession(session) ? 30000 : 60000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) pull(); });
 
-  /* connexion par mot de passe seul : on masque le champ « Identifiant » */
-  (function () {
-    function hide() { var u = document.getElementById('admUser'); if (!u) return; u.value = 'admin1'; var box = u.parentNode; if (box && box.querySelector && box.querySelector('label')) box.style.display = 'none'; }
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hide); else hide();
-  })();
   sb.auth.getSession().then(function (r) { onSession(r.data && r.data.session, 'INITIAL_SESSION'); });
   console.log('RECAS : Supabase initialisé.');
 })();

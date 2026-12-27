@@ -230,6 +230,7 @@
     }).catch(function () { if (L.gen === gen) { L.loading = false; } });
   }
   function scheduleRefresh() { clearTimeout(timerRefresh); timerRefresh = setTimeout(RDB.refreshAll, 700); }
+  RDB.refreshStats = refreshStats;
   RDB.refreshAll = function () { kj.t = 0; Object.keys(lists).forEach(function (k) { reloadList(lists[k]); }); changed(); };
   function afterWrite() { refreshStats(); RDB.refreshAll(); }
 

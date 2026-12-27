@@ -1,9 +1,9 @@
-/* RECAS — service worker (v8).
+/* RECAS — service worker (v9).
    N'intercepte QUE les fichiers du site (jamais Firebase/Google).
    Scripts et pages : réseau d'abord (toujours la dernière version), cache si hors-ligne.
    Images/icônes : cache d'abord. */
-const CACHE = 'recas-v8';
-const ASSETS = ['./', './index.html', './supabase-config.js', './recas-scale.js', './recas-media.js', './manifest.json', './icon-192.png', './icon-512.png'];
+const CACHE = 'recas-v9';
+const ASSETS = ['./', './index.html', './supabase-config.js', './recas-scale.js', './recas-media.js', './recas-modern.js', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(
@@ -17,6 +17,39 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))));
   self.clients.claim();
+});
+
+/* Réception de fichiers partagés depuis une autre application (Web Share Target) */
+self.addEventListener('fetch', e => {
+  const req = e.request, u = new URL(req.url);
+  if (req.method === 'POST' && u.origin === location.origin && u.searchParams.has('share')) {
+    e.respondWith((async () => {
+      try {
+        const fd = await req.formData();
+        const files = fd.getAll('media').filter(f => f && f.size);
+        const c = await caches.open('recas-share');
+        for (const k of await c.keys()) await c.delete(k);
+        let i = 0;
+        for (const f of files) await c.put(new Request('./shared/' + (i++) + '-' + encodeURIComponent(f.name || 'fichier')), new Response(f, { headers: { 'Content-Type': f.type || 'application/octet-stream' } }));
+      } catch (err) { /* on redirige quand même */ }
+      return Response.redirect('./?shared=1', 303);
+    })());
+  }
+});
+
+/* Notifications push */
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data.json(); } catch (_) { d = { title: 'RECAS', body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'RECAS', { body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png', data: { url: d.url || './' } }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || './';
+  e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
+    for (const c of cs) { if ('focus' in c) { return c.focus(); } }
+    return clients.openWindow(url);
+  }));
 });
 
 self.addEventListener('fetch', e => {

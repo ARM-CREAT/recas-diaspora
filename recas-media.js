@@ -106,6 +106,12 @@
     return '';
   };
 
+  function shareBtn(it) {
+    if (!it || !it.url || (it.type === 'file' && false)) return '';
+    var mime = it.type === 'image' ? 'image/webp' : (it.mime || (it.type === 'video' ? 'video/mp4' : ''));
+    return '<button class="btn sm alt" style="margin-top:6px" onclick="partagerMedia(' + esc(JSON.stringify(it.url)).replace(/'/g, '&#39;') + ',' + esc(JSON.stringify(it.titre || it.name || '')).replace(/'/g, '&#39;') + ',' + esc(JSON.stringify(mime)).replace(/'/g, '&#39;') + ',' + esc(JSON.stringify(it.name || '')).replace(/'/g, '&#39;') + ')">↗️ Partager</button>';
+  }
+
   /* Galerie publique (radio conservée telle quelle) */
   var _renderMedias = window.renderMedias;
   window.renderMedias = function () {
@@ -116,7 +122,7 @@
     var list = als.slice().reverse();
     gl.innerHTML = window.infList('gal', list).map(function (a) {
       var its = window.infList('galit_' + a.id, a.items || []);
-      var html = its.map(function (it) { return '<div class="gal-item">' + window.mediaEmbed(it) + (it.titre ? '<div class="muted" style="font-size:12px;margin-top:4px">' + esc(it.titre) + '</div>' : '') + '</div>'; }).join('');
+      var html = its.map(function (it) { return '<div class="gal-item">' + window.mediaEmbed(it) + shareBtn(it) + (it.titre ? '<div class="muted" style="font-size:12px;margin-top:4px">' + esc(it.titre) + '</div>' : '') + '</div>'; }).join('');
       return '<div class="card" style="margin-bottom:18px"><div style="font-family:var(--display);font-weight:600;font-size:18px;color:var(--bleu)">' + esc(a.titre) + '</div>'
         + (a.desc ? '<div class="muted" style="font-size:13px;margin:2px 0 10px">' + esc(a.desc) + '</div>' : '<div style="height:8px"></div>')
         + '<div class="gal-grid">' + (html || '<p class="muted">Album vide.</p>') + '</div>' + window.infMore('galit_' + a.id, (a.items || []).length, false) + '</div>';

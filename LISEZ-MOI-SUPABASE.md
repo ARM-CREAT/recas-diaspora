@@ -58,3 +58,34 @@ Les données restées dans un appareil (ancienne version) : **Paramètres → Im
 | `recas-scale.js` | adhérents/cotisations paginés (millions), exports, restauration |
 | `recas-media.js` | liens réseaux sociaux, envoi vidéos/fichiers/photos, caméra |
 | `index.html`, `sw.js`, … | le site (SDK Supabase 2.120.0 figé) |
+
+
+---
+
+# 🆕 Mise à jour « application moderne » (v9)
+
+**Nouveautés :** installation comme vraie application (hors-ligne, mise à jour automatique), **scanner de reçus de cotisation** (photo → effet scan → lecture automatique du montant/date/moyen → validation par le bureau), envoi de reçu par l'adhérent depuis « Mon espace », **QR code sur la carte d'adhérent** + vérification publique + scanner QR (admin), **partage** de photos/vidéos, réception de fichiers partagés depuis d'autres applis, **mode sombre**, **recherche rapide (Ctrl+K)**, tableau de bord enrichi, notifications push (facultatif).
+
+## À faire dans l'ordre
+
+1. **Supabase → SQL Editor → New query** : collez TOUT le fichier `supabase/01-INSTALLER-TOUT.sql` (mis à jour) → **Run**. Il est rejouable sans danger : il ajoute les reçus, le bucket privé `recas-recus`, la vérification de carte et les abonnements push.
+2. Déposez/poussez les fichiers du dossier sur GitHub (nouveaux : `recas-modern.js`, dossier `vendor/`, `sw.js` v9, `manifest.json`, `index.html`, `recas-media.js`, `recas-scale.js`, `supabase-config.js`).
+3. Ouvrez le site, **actualisez 2 fois** (le service worker se met à jour). Connectez-vous en admin : les onglets **🧾 Reçus scannés** et **🔳 Vérifier une carte** apparaissent.
+
+## Utilisation
+- **Admin → Reçus scannés** : « Prendre en photo » ou « Choisir des images » (autant que vous voulez, plusieurs d'un coup). Chaque reçu est lu, puis apparaît dans la liste : vérifiez n° adhérent / montant / moyen → **Valider** (crée la cotisation confirmée, l'adhérent passe « à jour ») ou **Rejeter** (avec motif).
+- **Adhérent → Mon espace** : bloc « Envoyer mon reçu » (photo ou galerie). Il suit l'état : En attente / Validé / Rejeté.
+- **Carte d'adhérent** (PDF) : le verso porte un QR ; en le scannant on ouvre `?verif=NUMÉRO` (prénom + initiale, pays, à jour ou non — jamais le téléphone).
+- **Installer l'application** : Android/Chrome → bouton « Installer » ; iPhone → Safari › Partager › « Sur l'écran d'accueil ». Une fois installée, RECAS apparaît dans le menu « Partager » du téléphone pour recevoir des photos.
+
+## Notifications push (facultatif — non testé en conditions réelles)
+1. `npx web-push generate-vapid-keys` → vous obtenez une clé publique et une clé privée.
+2. Mettez la **clé publique** dans `supabase-config.js` → `RECAS_VAPID_PUBLIC_KEY`.
+3. Supabase → Edge Functions → créez `send-push` avec le contenu de `supabase/functions/send-push/index.ts`, et ajoutez les secrets `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (`mailto:votre@email`). **Ne mettez jamais la clé privée dans le site.**
+4. Admin → onglet 🔔 Notifications → envoyer. iPhone : l'application doit d'abord être installée sur l'écran d'accueil.
+
+## Limites à connaître
+- La lecture automatique (OCR) se charge depuis internet à la première utilisation et peut se tromper : le bureau **vérifie toujours** avant de valider.
+- Images de reçus : 3 Mo max (compressées automatiquement), stockées dans un bucket **privé** (visibles seulement par l'admin).
+- Un visiteur peut déposer des fichiers dans `incoming/` : l'admin peut les supprimer (🗑️), et chaque adhérent est limité à 30 reçus en attente.
+- Pensez à remplacer le mot de passe `recas123` par un mot de passe fort (Supabase → Authentication → Users).

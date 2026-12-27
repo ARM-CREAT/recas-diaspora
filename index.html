@@ -1438,6 +1438,14 @@ function carteAdherentPDF(num){
       doc.setTextColor(120,120,120); doc.setFont('helvetica','normal'); doc.setFontSize(5.5);
       doc.text('Cette carte atteste de la qualite de membre de RECAS. recas-diaspora.vercel.app', 42.8, 48.6, {align:'center'});
 
+      // QR code de vérification (verso)
+      if(window.RM && RM.qrPng){
+        RM.qrPng(RM.qrUrl(m.num), 300).then(function(png){
+          try{ doc.addImage(png,'PNG',66.5,7,15,15); doc.setTextColor(90,90,90); doc.setFont('helvetica','normal'); doc.setFontSize(4.2); doc.text('Scanner pour verifier',74,24,{align:'center'}); }catch(e){}
+          doc.save('Carte-RECAS-' + (m.num||'membre') + '.pdf'); toast('🪪 Carte (recto/verso + QR) générée');
+        }).catch(function(){ doc.save('Carte-RECAS-' + (m.num||'membre') + '.pdf'); toast('🪪 Carte générée'); });
+        return;
+      }
       doc.save('Carte-RECAS-' + (m.num||'membre') + '.pdf');
       toast('🪪 Carte (recto/verso) générée');
     }catch(e){ toast('⚠️ Erreur carte : ' + e.message); }
@@ -2540,5 +2548,6 @@ init();
 <script src="supabase-config.js"></script>
 <script src="recas-scale.js"></script>
 <script src="recas-media.js"></script>
+<script src="recas-modern.js"></script>
 </body>
 </html>
