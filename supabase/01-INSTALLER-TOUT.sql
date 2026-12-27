@@ -1,0 +1,631 @@
+-- RECAS — installation complète (à coller dans Supabase → SQL Editor → New query → Run)
+-- Contient : tables, compteurs, sécurité (RLS), fonctions, stockage. Peut être relancé sans danger.
+-- ============================================================
+-- RECAS — schéma Supabase (adhérents, cotisations, compteurs, état du site)
+-- Conçu pour des millions d'adhérents : pagination par curseur, index adaptés,
+-- compteurs tenus à jour par déclencheurs, accès uniquement par fonctions contrôlées.
+-- ============================================================
+
+-- ---------- outils ----------
+create or replace function public.recas_norm(t text) returns text
+language sql immutable parallel safe set search_path = ''
+as $$ select btrim(regexp_replace(translate(lower(coalesce(t,'')),
+  'àáâãäåçèéêëìíîïñòóôõöùúûüýÿœæ','aaaaaaceeeeiiiinooooouuuuyyoa'), '\s+', ' ', 'g')) $$;
+
+create or replace function public.recas_ms(t timestamptz) returns bigint
+language sql immutable parallel safe set search_path = ''
+as $$ select (extract(epoch from t) * 1000)::bigint $$;
+
+create or replace function public.recas_is_admin() returns boolean
+language sql stable set search_path = ''
+as $$ select coalesce((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin', false) $$;
+
+create sequence if not exists public.recas_num_seq;
+
+-- ---------- tables ----------
+create table if not exists public.membres (
+  num            text collate "C" primary key,
+  nom            text not null default '',
+  prenom         text not null default '',
+  tel            text not null default '',
+  email          text not null default '',
+  ddn            text not null default '',
+  pays           text not null default '',
+  ville          text not null default '',
+  adr            text not null default '',
+  created_at     timestamptz not null default now(),
+  derniere_cotis timestamptz not null default 'epoch',
+  dernier_montant numeric(12,2) not null default 0,
+  nom_lc    text collate "C" generated always as (public.recas_norm(nom || ' ' || prenom)) stored,
+  prenom_lc text collate "C" generated always as (public.recas_norm(prenom)) stored,
+  tel_n     text generated always as (regexp_replace(tel, '\D', '', 'g')) stored,
+  constraint membres_longueurs check (
+    char_length(nom) <= 120 and char_length(prenom) <= 120 and char_length(tel) <= 40 and
+    char_length(email) <= 200 and char_length(ddn) <= 20 and char_length(pays) <= 80 and
+    char_length(ville) <= 120 and char_length(adr) <= 300)
+);
+create index if not exists membres_nom_idx     on public.membres (nom_lc, num);
+create index if not exists membres_prenom_idx  on public.membres (prenom_lc, num);
+create index if not exists membres_tel_idx     on public.membres (tel_n);
+create index if not exists membres_cotis_idx   on public.membres (derniere_cotis, num);
+
+create table if not exists public.cotis (
+  id         text primary key default gen_random_uuid()::text,
+  created_at timestamptz not null default now(),
+  date       timestamptz not null default now(),
+  nom        text not null default '',
+  num        text collate "C" not null default '',
+  montant    numeric(12,2) not null default 0,
+  moyen      text not null default '',
+  periode    text not null default '',
+  statut     text not null default 'En attente' check (statut in ('En attente','Confirmée')),
+  nom_lc     text collate "C" generated always as (public.recas_norm(nom)) stored,
+  constraint cotis_longueurs check (char_length(nom) <= 120 and char_length(moyen) <= 60 and char_length(periode) <= 60 and char_length(num) <= 40),
+  constraint cotis_montant check (montant >= 0 and montant <= 1000000)
+);
+create index if not exists cotis_recent_idx on public.cotis (created_at desc, id desc);
+create index if not exists cotis_num_idx    on public.cotis (num, statut, date desc);
+create index if not exists cotis_statut_idx on public.cotis (statut, created_at desc, id desc);
+create index if not exists cotis_nom_idx    on public.cotis (nom_lc);
+
+-- compteurs
+create table if not exists public.recas_stats (
+  id int primary key check (id = 1),
+  membres bigint not null default 0, cotis_n bigint not null default 0,
+  cotis_sum numeric(14,2) not null default 0, attente bigint not null default 0
+);
+insert into public.recas_stats (id) values (1) on conflict do nothing;
+create table if not exists public.recas_pays   (pays text primary key, n bigint not null default 0);
+create table if not exists public.recas_mois   (ym text primary key, total numeric(14,2) not null default 0);
+create table if not exists public.recas_compta (yr int not null, moyen text not null, n bigint not null default 0,
+  total numeric(14,2) not null default 0, primary key (yr, moyen));
+
+-- état du site (réglages, annonces, événements, albums… = « public » ; messages, demandes, présences, journal… = « private »)
+create table if not exists public.recas_state (
+  key text primary key check (key in ('public','private')),
+  data jsonb not null default '{}'::jsonb,
+  writer text not null default '',
+  updated_at timestamptz not null default now()
+);
+insert into public.recas_state (key) values ('public'), ('private') on conflict do nothing;
+
+-- ---------- sécurité : RLS partout, aucun accès direct aux données personnelles ----------
+alter table public.membres      enable row level security;
+alter table public.cotis        enable row level security;
+alter table public.recas_stats  enable row level security;
+alter table public.recas_pays   enable row level security;
+alter table public.recas_mois   enable row level security;
+alter table public.recas_compta enable row level security;
+alter table public.recas_state  enable row level security;
+
+revoke all on table public.membres, public.cotis, public.recas_stats, public.recas_pays,
+  public.recas_mois, public.recas_compta, public.recas_state from anon, authenticated;
+
+-- seule la ligne « public » de l'état est lisible directement (et en temps réel) ; l'administrateur lit aussi « private »
+grant select on table public.recas_state to anon, authenticated;
+drop policy if exists recas_state_public on public.recas_state;
+create policy recas_state_public on public.recas_state for select to anon, authenticated using (key = 'public');
+drop policy if exists recas_state_admin on public.recas_state;
+create policy recas_state_admin on public.recas_state for select to authenticated using (public.recas_is_admin());
+
+-- ---------- compteurs : déclencheurs ----------
+create or replace function public.recas__apply_cotis(c public.cotis, sgn int) returns void
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if c.statut = 'Confirmée' then
+    update public.recas_stats set cotis_n = cotis_n + sgn, cotis_sum = cotis_sum + sgn * c.montant where id = 1;
+    insert into public.recas_mois (ym, total) values (to_char(c.date, 'YYYY-MM'), sgn * c.montant)
+      on conflict (ym) do update set total = public.recas_mois.total + excluded.total;
+    insert into public.recas_compta (yr, moyen, n, total)
+      values (extract(year from c.date)::int, coalesce(nullif(btrim(c.moyen), ''), 'Autre'), sgn, sgn * c.montant)
+      on conflict (yr, moyen) do update set n = public.recas_compta.n + excluded.n, total = public.recas_compta.total + excluded.total;
+  elsif c.statut = 'En attente' then
+    update public.recas_stats set attente = attente + sgn where id = 1;
+  end if;
+end $$;
+
+create or replace function public.recas__touch_membre(p_num text) returns void
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if coalesce(p_num, '') = '' then return; end if;
+  update public.membres m set
+    derniere_cotis = coalesce((select max(c.date) from public.cotis c where c.num = m.num and c.statut = 'Confirmée'), 'epoch'),
+    dernier_montant = coalesce((select c.montant from public.cotis c where c.num = m.num and c.statut = 'Confirmée'
+                                order by c.date desc, c.created_at desc limit 1), 0)
+  where m.num = p_num;
+end $$;
+
+create or replace function public.recas__trg_cotis() returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if current_setting('recas.bulk', true) = '1' then return null; end if;
+  if tg_op in ('UPDATE', 'DELETE') then perform public.recas__apply_cotis(old, -1); end if;
+  if tg_op in ('INSERT', 'UPDATE') then perform public.recas__apply_cotis(new, 1); end if;
+  if tg_op in ('INSERT', 'UPDATE') then perform public.recas__touch_membre(new.num); end if;
+  if tg_op in ('UPDATE', 'DELETE') and (tg_op = 'DELETE' or old.num is distinct from new.num) then perform public.recas__touch_membre(old.num); end if;
+  return null;
+end $$;
+drop trigger if exists recas_cotis_stats on public.cotis;
+create trigger recas_cotis_stats after insert or update or delete on public.cotis
+  for each row execute function public.recas__trg_cotis();
+
+create or replace function public.recas__trg_membre() returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+declare p_new text; p_old text;
+begin
+  if current_setting('recas.bulk', true) = '1' then return null; end if;
+  if tg_op in ('INSERT', 'UPDATE') then p_new := coalesce(nullif(btrim(new.pays), ''), '—'); end if;
+  if tg_op in ('UPDATE', 'DELETE') then p_old := coalesce(nullif(btrim(old.pays), ''), '—'); end if;
+  if tg_op = 'INSERT' then
+    update public.recas_stats set membres = membres + 1 where id = 1;
+    insert into public.recas_pays (pays, n) values (p_new, 1) on conflict (pays) do update set n = public.recas_pays.n + 1;
+  elsif tg_op = 'DELETE' then
+    update public.recas_stats set membres = membres - 1 where id = 1;
+    update public.recas_pays set n = n - 1 where pays = p_old;
+  elsif p_new is distinct from p_old then
+    update public.recas_pays set n = n - 1 where pays = p_old;
+    insert into public.recas_pays (pays, n) values (p_new, 1) on conflict (pays) do update set n = public.recas_pays.n + 1;
+  end if;
+  return null;
+end $$;
+drop trigger if exists recas_membre_stats on public.membres;
+create trigger recas_membre_stats after insert or delete or update of pays on public.membres
+  for each row execute function public.recas__trg_membre();
+
+-- ---------- représentation JSON (même forme que celle attendue par le site) ----------
+create or replace function public.recas__j_membre(m public.membres, p_full boolean) returns jsonb
+language sql stable set search_path = ''
+as $$ select jsonb_build_object(
+    'num', m.num, 'nom', m.nom, 'prenom', m.prenom, 'pays', m.pays, 'ville', m.ville,
+    'date', public.recas_ms(m.created_at), 'derniereCotis', public.recas_ms(m.derniere_cotis),
+    'dernierMontant', m.dernier_montant)
+  || case when p_full then jsonb_build_object('tel', m.tel, 'email', m.email, 'ddn', m.ddn, 'adr', m.adr) else '{}'::jsonb end $$;
+
+create or replace function public.recas__j_cotis(c public.cotis) returns jsonb
+language sql stable set search_path = ''
+as $$ select jsonb_build_object('id', c.id, 'date', public.recas_ms(c.date), 'created', public.recas_ms(c.created_at),
+    'nom', c.nom, 'num', c.num, 'montant', c.montant, 'moyen', c.moyen, 'periode', c.periode, 'statut', c.statut,
+    '_k', c.created_at::text) $$;
+
+create or replace function public.recas__require_admin() returns void
+language plpgsql stable set search_path = ''
+as $$ begin if not public.recas_is_admin() then raise exception 'forbidden' using errcode = '42501'; end if; end $$;
+
+-- ============================================================
+-- FONCTIONS PUBLIQUES (visiteurs)
+-- ============================================================
+create or replace function public.recas_get_stats() returns jsonb
+language sql stable security definer set search_path = ''
+as $$ select jsonb_build_object(
+  'membres', s.membres, 'cotisN', s.cotis_n, 'cotisSum', s.cotis_sum, 'attente', s.attente,
+  'seq', (select last_value from public.recas_num_seq),
+  'pays', (select coalesce(jsonb_object_agg(pays, n), '{}'::jsonb) from public.recas_pays where n > 0),
+  'mois', (select coalesce(jsonb_object_agg(ym, total), '{}'::jsonb) from public.recas_mois
+           where ym >= to_char(now() - interval '8 months', 'YYYY-MM')),
+  'compta', (select coalesce(jsonb_object_agg(yr::text, jsonb_build_object('n', n, 'total', total, 'moyen', moyen)), '{}'::jsonb)
+             from (select yr, sum(n) n, sum(total) total, jsonb_object_agg(moyen, total) moyen
+                   from public.recas_compta group by yr) q))
+  from public.recas_stats s where s.id = 1 $$;
+
+create or replace function public.recas_add_membre(p jsonb) returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare v public.membres; ex public.membres;
+begin
+  if coalesce(btrim(p->>'nom'), '') = '' or coalesce(btrim(p->>'prenom'), '') = ''
+     or coalesce(btrim(p->>'tel'), '') = '' or coalesce(btrim(p->>'pays'), '') = '' then
+    raise exception 'champs obligatoires manquants' using errcode = '22023';
+  end if;
+  -- même personne déjà inscrite (nom + prénom + téléphone) : on renvoie son numéro
+  select * into ex from public.membres
+    where nom_lc = public.recas_norm((p->>'nom') || ' ' || (p->>'prenom'))
+      and length(tel_n) >= 6 and right(tel_n, 8) = right(regexp_replace(p->>'tel', '\D', '', 'g'), 8) limit 1;
+  if found then return public.recas__j_membre(ex, false) || '{"existant":true}'::jsonb; end if;
+  insert into public.membres (num, nom, prenom, tel, email, ddn, pays, ville, adr)
+  values ('RECAS-' || to_char(now(), 'YYYY') || '-' || lpad(nextval('public.recas_num_seq')::text, 5, '0'),
+    btrim(p->>'nom'), btrim(p->>'prenom'), btrim(p->>'tel'), btrim(coalesce(p->>'email', '')), btrim(coalesce(p->>'ddn', '')),
+    btrim(p->>'pays'), btrim(coalesce(p->>'ville', '')), btrim(coalesce(p->>'adr', '')))
+  returning * into v;
+  return public.recas__j_membre(v, false);
+end $$;
+
+create or replace function public.recas_add_cotis_pending(p jsonb) returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare v public.cotis; m numeric;
+begin
+  m := nullif(p->>'montant', '')::numeric;
+  if coalesce(btrim(p->>'nom'), '') = '' or m is null or m <= 0 or m > 5000 then
+    raise exception 'données invalides' using errcode = '22023';
+  end if;
+  insert into public.cotis (nom, num, montant, moyen, statut)
+  values (btrim(p->>'nom'), upper(btrim(coalesce(p->>'num', ''))), m,
+          left(btrim(coalesce(p->>'moyen', '')), 60), 'En attente')
+  returning * into v;
+  return jsonb_build_object('id', v.id);
+end $$;
+
+-- liste des adhérents : coordonnées complètes pour l'administrateur, version publique (sans téléphone/e-mail/adresse) pour les autres
+create or replace function public.recas_list_membres(p_search text default '', p_filter text default '',
+  p_after_k text default null, p_after_n text default null, p_limit int default 30, p_days int default 366) returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $$
+declare t text := public.recas_norm(p_search); raw text := upper(btrim(coalesce(p_search, '')));
+        dg text := regexp_replace(coalesce(p_search, ''), '\D', '', 'g');
+        adm boolean := public.recas_is_admin(); lim int := least(greatest(coalesce(p_limit, 30), 1), 1000);
+        cut timestamptz;
+        res jsonb; cutoff timestamptz;
+begin
+  if p_filter in ('ok', 'late') then
+    cut := nullif(p_after_k, '')::timestamptz;
+    cutoff := now() - make_interval(days => least(greatest(coalesce(p_days, 366), 1), 3660));
+    if p_filter = 'ok' then
+      select coalesce(jsonb_agg(public.recas__j_membre(x, adm) || jsonb_build_object('_k', x.derniere_cotis::text) order by x.derniere_cotis desc, x.num desc), '[]'::jsonb)
+      into res from (select * from public.membres m
+        where m.derniere_cotis >= cutoff
+          and (t = '' or m.nom_lc like t || '%' or m.prenom_lc like t || '%' or m.num like raw || '%')
+          and (cut is null or (m.derniere_cotis, m.num) < (cut, p_after_n))
+        order by m.derniere_cotis desc, m.num desc limit lim) x;
+    else
+      select coalesce(jsonb_agg(public.recas__j_membre(x, adm) || jsonb_build_object('_k', x.derniere_cotis::text) order by x.derniere_cotis, x.num), '[]'::jsonb)
+      into res from (select * from public.membres m
+        where m.derniere_cotis < cutoff
+          and (t = '' or m.nom_lc like t || '%' or m.prenom_lc like t || '%' or m.num like raw || '%')
+          and (cut is null or (m.derniere_cotis, m.num) > (cut, p_after_n))
+        order by m.derniere_cotis, m.num limit lim) x;
+    end if;
+  else
+    select coalesce(jsonb_agg(public.recas__j_membre(x, adm) || jsonb_build_object('_k', x.nom_lc) order by x.nom_lc, x.num), '[]'::jsonb)
+    into res from (select * from public.membres m
+      where (t = '' or m.nom_lc like t || '%' or m.prenom_lc like t || '%' or m.num like raw || '%'
+             or (length(dg) >= 6 and m.tel_n = dg and adm))
+        and (p_after_k is null or (m.nom_lc, m.num) > (p_after_k, p_after_n))
+      order by m.nom_lc, m.num limit lim) x;
+  end if;
+  return res;
+end $$;
+
+-- vérification « numéro + téléphone » pour l'espace membre
+create or replace function public.recas__verify(p_num text, p_tel text) returns boolean
+language sql stable security definer set search_path = ''
+as $$ select exists (select 1 from public.membres m
+  where m.num = upper(btrim(coalesce(p_num, ''))) and length(m.tel_n) >= 6
+    and right(m.tel_n, 8) = right(regexp_replace(coalesce(p_tel, ''), '\D', '', 'g'), 8)
+    and length(regexp_replace(coalesce(p_tel, ''), '\D', '', 'g')) >= 6) $$;
+
+create or replace function public.recas_space(p_num text, p_tel text) returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $$
+declare m public.membres;
+begin
+  if not public.recas__verify(p_num, p_tel) then return null; end if;
+  select * into m from public.membres where num = upper(btrim(p_num));
+  return public.recas__j_membre(m, false);
+end $$;
+
+create or replace function public.recas_space_cotis(p_num text, p_tel text, p_after_k text default null,
+  p_after_id text default null, p_limit int default 30) returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $$
+declare res jsonb;
+begin
+  if not public.recas__verify(p_num, p_tel) then return '[]'::jsonb; end if;
+  select coalesce(jsonb_agg(public.recas__j_cotis(x) order by x.created_at desc, x.id desc), '[]'::jsonb) into res
+  from (select * from public.cotis c where c.num = upper(btrim(p_num))
+        and (p_after_k is null or (c.created_at, c.id) < (p_after_k::timestamptz, p_after_id))
+        order by c.created_at desc, c.id desc limit least(greatest(coalesce(p_limit, 30), 1), 100)) x;
+  return res;
+end $$;
+
+-- messages du formulaire de contact et signalements de décès (ajoutés sans écraser le travail de l'administrateur)
+create or replace function public.recas_submit(p_kind text, p_payload jsonb) returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare item jsonb; k text; ms bigint := public.recas_ms(now());
+begin
+  if length(p_payload::text) > 6000 then raise exception 'message trop long' using errcode = '22023'; end if;
+  if p_kind = 'msg' then
+    k := 'msgs';
+    if coalesce(btrim(p_payload->>'txt'), '') = '' then raise exception 'message vide' using errcode = '22023'; end if;
+    item := jsonb_build_object('id', 'm' || ms || substr(md5(random()::text), 1, 5), 'date', ms, 'lu', false,
+      'nom', left(coalesce(p_payload->>'nom', ''), 120), 'mail', left(coalesce(p_payload->>'mail', ''), 200), 'txt', left(p_payload->>'txt', 3000));
+  elsif p_kind = 'demande' then
+    k := 'demandes';
+    if coalesce(btrim(p_payload->>'defunt'), '') = '' or coalesce(btrim(p_payload->>'declarant'), '') = '' or coalesce(btrim(p_payload->>'tel'), '') = '' then
+      raise exception 'champs obligatoires manquants' using errcode = '22023';
+    end if;
+    item := jsonb_build_object('id', 'd' || ms || substr(md5(random()::text), 1, 5), 'date', ms, 'statut', 'Nouvelle',
+      'defunt', left(p_payload->>'defunt', 120), 'num', left(coalesce(p_payload->>'num', ''), 40), 'declarant', left(p_payload->>'declarant', 120),
+      'lien', left(coalesce(p_payload->>'lien', ''), 80), 'tel', left(p_payload->>'tel', 40), 'pays', left(coalesce(p_payload->>'pays', ''), 80),
+      'info', left(coalesce(p_payload->>'info', ''), 2000));
+  else
+    raise exception 'type inconnu' using errcode = '22023';
+  end if;
+  update public.recas_state set data = jsonb_set(data, array[k], coalesce(data -> k, '[]'::jsonb) || item, true), updated_at = now()
+  where key = 'private';
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- ============================================================
+-- FONCTIONS ADMINISTRATEUR (vérifient le rôle « admin »)
+-- ============================================================
+create or replace function public.recas_get_membres(p_nums text[]) returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $$
+begin
+  perform public.recas__require_admin();
+  return (select coalesce(jsonb_agg(public.recas__j_membre(m, true)), '[]'::jsonb) from public.membres m
+          where m.num = any (select upper(btrim(n)) from unnest(p_nums) n));
+end $$;
+
+create or replace function public.recas_list_cotis(p_search text default '', p_after_k text default null,
+  p_after_id text default null, p_limit int default 30) returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $$
+declare t text := public.recas_norm(p_search); raw text := upper(btrim(coalesce(p_search, ''))); res jsonb; st text;
+begin
+  perform public.recas__require_admin();
+  st := case when t ~ '^(en )?attente|^pending' then 'En attente' when t ~ '^confirm' then 'Confirmée' else null end;
+  select coalesce(jsonb_agg(public.recas__j_cotis(x) order by x.created_at desc, x.id desc), '[]'::jsonb) into res
+  from (select * from public.cotis c
+    where (t = '' or (st is not null and c.statut = st)
+           or (st is null and (c.nom_lc like t || '%' or (raw like 'RECAS%' and c.num like raw || '%'))))
+      and (p_after_k is null or (c.created_at, c.id) < (p_after_k::timestamptz, p_after_id))
+    order by c.created_at desc, c.id desc limit least(greatest(coalesce(p_limit, 30), 1), 1000)) x;
+  return res;
+end $$;
+
+create or replace function public.recas_add_cotis(p jsonb) returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare v public.cotis;
+begin
+  perform public.recas__require_admin();
+  insert into public.cotis (nom, num, montant, moyen, periode, statut, date)
+  values (left(btrim(coalesce(p->>'nom', '')), 120), upper(btrim(coalesce(p->>'num', ''))), coalesce(nullif(p->>'montant', '')::numeric, 0),
+          left(btrim(coalesce(p->>'moyen', '')), 60), left(btrim(coalesce(p->>'periode', '')), 60),
+          coalesce(nullif(p->>'statut', ''), 'Confirmée'), now())
+  returning * into v;
+  return public.recas__j_cotis(v) || jsonb_build_object('membre',
+    (select public.recas__j_membre(m, true) from public.membres m where m.num = v.num));
+end $$;
+
+create or replace function public.recas_confirm_cotis(p_id text) returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare v public.cotis; mm public.membres; n int;
+begin
+  perform public.recas__require_admin();
+  select * into v from public.cotis where id = p_id for update;
+  if not found then raise exception 'cotisation introuvable' using errcode = 'P0002'; end if;
+  if v.statut <> 'Confirmée' then
+    if v.num = '' then       -- rattachement au membre s'il n'y a pas d'ambiguïté
+      select count(*) into n from public.membres m where m.nom_lc = public.recas_norm(v.nom)
+        or public.recas_norm(m.prenom || ' ' || m.nom) = public.recas_norm(v.nom);
+      if n = 1 then
+        select m.* into mm from public.membres m where m.nom_lc = public.recas_norm(v.nom)
+          or public.recas_norm(m.prenom || ' ' || m.nom) = public.recas_norm(v.nom) limit 1;
+        v.num := mm.num;
+      end if;
+    end if;
+    update public.cotis set statut = 'Confirmée', date = now(), num = v.num where id = p_id returning * into v;
+  end if;
+  return public.recas__j_cotis(v) || jsonb_build_object('membre',
+    (select public.recas__j_membre(m, true) from public.membres m where m.num = v.num));
+end $$;
+
+create or replace function public.recas_edit_montant(p_id text, p_montant numeric) returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare v public.cotis;
+begin
+  perform public.recas__require_admin();
+  update public.cotis set montant = p_montant where id = p_id returning * into v;
+  if not found then raise exception 'cotisation introuvable' using errcode = 'P0002'; end if;
+  return public.recas__j_cotis(v) || jsonb_build_object('membre',
+    (select public.recas__j_membre(m, true) from public.membres m where m.num = v.num));
+end $$;
+
+create or replace function public.recas_del_cotis(p_id text) returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare v public.cotis;
+begin
+  perform public.recas__require_admin();
+  delete from public.cotis where id = p_id returning * into v;
+  return jsonb_build_object('ok', found, 'membre',
+    (select public.recas__j_membre(m, true) from public.membres m where m.num = v.num));
+end $$;
+
+create or replace function public.recas_edit_membre(p_num text, p jsonb) returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare v public.membres;
+begin
+  perform public.recas__require_admin();
+  update public.membres set
+    tel = case when p ? 'tel' then left(btrim(p->>'tel'), 40) else tel end,
+    ville = case when p ? 'ville' then left(btrim(p->>'ville'), 120) else ville end,
+    pays = case when p ? 'pays' then left(btrim(p->>'pays'), 80) else pays end
+  where num = upper(btrim(p_num)) returning * into v;
+  if not found then raise exception 'adhérent introuvable' using errcode = 'P0002'; end if;
+  return public.recas__j_membre(v, true);
+end $$;
+
+create or replace function public.recas_del_membre(p_num text) returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  perform public.recas__require_admin();
+  delete from public.membres where num = upper(btrim(p_num));
+  return jsonb_build_object('ok', found);
+end $$;
+
+create or replace function public.recas_count_ajour(p_cut timestamptz) returns bigint
+language plpgsql stable security definer set search_path = ''
+as $$
+begin
+  perform public.recas__require_admin();
+  return (select count(*) from public.membres where derniere_cotis >= p_cut);
+end $$;
+
+-- sauvegarde de l'état du site (administrateur) ; les messages/demandes arrivés entre-temps sont conservés
+create or replace function public.recas_save_state(p_scope text, p_data jsonb, p_writer text, p_base bigint) returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare cur jsonb; merged jsonb := coalesce(p_data, '{}'::jsonb); k text; extra jsonb; ts timestamptz;
+begin
+  perform public.recas__require_admin();
+  if p_scope not in ('public', 'private') then raise exception 'portée inconnue' using errcode = '22023'; end if;
+  select data into cur from public.recas_state where key = p_scope for update;
+  if p_scope = 'private' and cur is not null then
+    foreach k in array array['msgs', 'demandes'] loop
+      select coalesce(jsonb_agg(e), '[]'::jsonb) into extra
+      from jsonb_array_elements(coalesce(cur -> k, '[]'::jsonb)) e
+      where coalesce((e ->> 'date')::bigint, 0) > coalesce(p_base, 0)
+        and not exists (select 1 from jsonb_array_elements(coalesce(merged -> k, '[]'::jsonb)) x where x ->> 'id' = e ->> 'id');
+      merged := jsonb_set(merged, array[k], coalesce(merged -> k, '[]'::jsonb) || extra, true);
+    end loop;
+  end if;
+  insert into public.recas_state (key, data, writer, updated_at) values (p_scope, merged, coalesce(p_writer, ''), now())
+  on conflict (key) do update set data = excluded.data, writer = excluded.writer, updated_at = excluded.updated_at
+  returning updated_at into ts;
+  return jsonb_build_object('data', merged, 'ts', public.recas_ms(ts));
+end $$;
+
+-- recalcul complet des compteurs et des « dernière cotisation » (soupape de sécurité)
+create or replace function public.recas_recompute() returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare mx bigint;
+begin
+  perform public.recas__require_admin();
+  update public.membres m set derniere_cotis = s.d, dernier_montant = s.mt
+    from (select distinct on (num) num, date d, montant mt from public.cotis where statut = 'Confirmée' order by num, date desc, created_at desc) s
+    where m.num = s.num;
+  update public.membres set derniere_cotis = 'epoch', dernier_montant = 0
+    where derniere_cotis <> 'epoch' and not exists (select 1 from public.cotis c where c.num = membres.num and c.statut = 'Confirmée');
+  truncate public.recas_pays, public.recas_mois, public.recas_compta;
+  insert into public.recas_pays select coalesce(nullif(btrim(pays), ''), '—'), count(*) from public.membres group by 1;
+  insert into public.recas_mois select to_char(date, 'YYYY-MM'), sum(montant) from public.cotis where statut = 'Confirmée' group by 1;
+  insert into public.recas_compta select extract(year from date)::int, coalesce(nullif(btrim(moyen), ''), 'Autre'), count(*), sum(montant)
+    from public.cotis where statut = 'Confirmée' group by 1, 2;
+  update public.recas_stats set
+    membres = (select count(*) from public.membres),
+    cotis_n = (select count(*) from public.cotis where statut = 'Confirmée'),
+    cotis_sum = coalesce((select sum(montant) from public.cotis where statut = 'Confirmée'), 0),
+    attente = (select count(*) from public.cotis where statut = 'En attente') where id = 1;
+  select coalesce(max(nullif(regexp_replace(num, '^.*-', ''), '')::bigint), 0) into mx from public.membres where num ~ '^RECAS-\d{4}-\d+$';
+  perform setval('public.recas_num_seq', greatest(mx, (select last_value from public.recas_num_seq)), true);
+  return public.recas_get_stats();
+end $$;
+
+-- restauration d'une sauvegarde (par lots) : écrase les lignes de même identifiant, compteurs recalculés ensuite
+create or replace function public.recas_restore(p_membres jsonb, p_cotis jsonb) returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare a int := 0; b int := 0;
+begin
+  perform public.recas__require_admin();
+  perform set_config('recas.bulk', '1', true);
+  insert into public.membres (num, nom, prenom, tel, email, ddn, pays, ville, adr, created_at)
+  select upper(btrim(x.num)), left(coalesce(x.nom, ''), 120), left(coalesce(x.prenom, ''), 120), left(coalesce(x.tel, ''), 40),
+         left(coalesce(x.email, ''), 200), left(coalesce(x.ddn, ''), 20), left(coalesce(x.pays, ''), 80),
+         left(coalesce(x.ville, ''), 120), left(coalesce(x.adr, ''), 300),
+         coalesce(to_timestamp(nullif(x.date, 0) / 1000.0), now())
+  from jsonb_to_recordset(coalesce(p_membres, '[]'::jsonb)) as x(num text, nom text, prenom text, tel text, email text, ddn text, pays text, ville text, adr text, date bigint)
+  where coalesce(btrim(x.num), '') <> ''
+  on conflict (num) do update set nom = excluded.nom, prenom = excluded.prenom, tel = excluded.tel, email = excluded.email,
+    ddn = excluded.ddn, pays = excluded.pays, ville = excluded.ville, adr = excluded.adr;
+  get diagnostics a = row_count;
+  insert into public.cotis (id, created_at, date, nom, num, montant, moyen, periode, statut)
+  select coalesce(nullif(x.id, ''), gen_random_uuid()::text), coalesce(to_timestamp(nullif(x.date, 0) / 1000.0), now()),
+         coalesce(to_timestamp(nullif(x.date, 0) / 1000.0), now()), left(coalesce(x.nom, ''), 120), upper(btrim(coalesce(x.num, ''))),
+         coalesce(x.montant, 0), left(coalesce(x.moyen, ''), 60), left(coalesce(x.periode, ''), 60),
+         case when x.statut = 'Confirmée' then 'Confirmée' else 'En attente' end
+  from jsonb_to_recordset(coalesce(p_cotis, '[]'::jsonb)) as x(id text, date bigint, nom text, num text, montant numeric, moyen text, periode text, statut text)
+  on conflict (id) do update set nom = excluded.nom, num = excluded.num, montant = excluded.montant, moyen = excluded.moyen,
+    periode = excluded.periode, statut = excluded.statut, date = excluded.date;
+  get diagnostics b = row_count;
+  return jsonb_build_object('membres', a, 'cotis', b);
+end $$;
+
+-- à lancer UNE FOIS dans l'éditeur SQL après avoir créé le compte : select public.recas_make_admin('admin1@recas.app');
+create or replace function public.recas_make_admin(p_email text) returns text
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  update auth.users set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"role":"admin"}'::jsonb
+  where lower(email) = lower(p_email);
+  if not found then return 'Aucun compte avec cet e-mail : créez-le d''abord dans Authentication → Users.'; end if;
+  return 'OK : ' || p_email || ' est administrateur (reconnectez-vous sur le site).';
+end $$;
+
+-- ---------- droits d'exécution : explicites, rien par défaut ----------
+do $$
+declare f text;
+begin
+  foreach f in array array[
+    'recas_norm(text)', 'recas_ms(timestamptz)', 'recas_is_admin()', 'recas__apply_cotis(public.cotis,int)',
+    'recas__touch_membre(text)', 'recas__trg_cotis()', 'recas__trg_membre()', 'recas__j_membre(public.membres,boolean)',
+    'recas__j_cotis(public.cotis)', 'recas__require_admin()', 'recas__verify(text,text)',
+    'recas_get_stats()', 'recas_add_membre(jsonb)', 'recas_add_cotis_pending(jsonb)', 'recas_list_membres(text,text,text,text,int,int)',
+    'recas_space(text,text)', 'recas_space_cotis(text,text,text,text,int)', 'recas_submit(text,jsonb)',
+    'recas_get_membres(text[])', 'recas_list_cotis(text,text,text,int)', 'recas_add_cotis(jsonb)', 'recas_confirm_cotis(text)',
+    'recas_edit_montant(text,numeric)', 'recas_del_cotis(text)', 'recas_edit_membre(text,jsonb)', 'recas_del_membre(text)',
+    'recas_count_ajour(timestamptz)', 'recas_save_state(text,jsonb,text,bigint)', 'recas_recompute()',
+    'recas_restore(jsonb,jsonb)', 'recas_make_admin(text)']
+  loop
+    execute format('revoke all on function public.%s from public, anon, authenticated', f);
+  end loop;
+end $$;
+
+-- fonctions utilisées par les politiques / l'API, à ouvrir explicitement
+grant execute on function public.recas_is_admin() to anon, authenticated;
+grant execute on function public.recas_norm(text), public.recas_ms(timestamptz) to anon, authenticated;
+-- visiteurs
+grant execute on function public.recas_get_stats(), public.recas_add_membre(jsonb), public.recas_add_cotis_pending(jsonb),
+  public.recas_list_membres(text,text,text,text,int,int), public.recas_space(text,text),
+  public.recas_space_cotis(text,text,text,text,int), public.recas_submit(text,jsonb) to anon, authenticated;
+-- administrateur (le contrôle du rôle est refait à l'intérieur de chaque fonction)
+grant execute on function public.recas_get_membres(text[]), public.recas_list_cotis(text,text,text,int), public.recas_add_cotis(jsonb),
+  public.recas_confirm_cotis(text), public.recas_edit_montant(text,numeric), public.recas_del_cotis(text),
+  public.recas_edit_membre(text,jsonb), public.recas_del_membre(text), public.recas_count_ajour(timestamptz),
+  public.recas_save_state(text,jsonb,text,bigint), public.recas_recompute(), public.recas_restore(jsonb,jsonb) to authenticated;
+
+-- temps réel pour l'état du site
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    begin alter publication supabase_realtime add table public.recas_state; exception when duplicate_object then null; end;
+  end if;
+end $$;
+-- ============================================================
+-- RECAS — stockage des photos, vidéos et fichiers (Supabase Storage)
+-- Un seul bucket public en lecture « recas-media » ; seul l'administrateur
+-- (app_metadata.role = 'admin') peut envoyer, remplacer ou supprimer.
+-- 50 Mo max par fichier = limite du plan gratuit (augmentez si vous passez au plan Pro).
+-- ============================================================
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('recas-media', 'recas-media', true, 52428800)
+on conflict (id) do update set public = true, file_size_limit = excluded.file_size_limit;
+
+drop policy if exists recas_media_admin_insert on storage.objects;
+create policy recas_media_admin_insert on storage.objects for insert to authenticated
+  with check (bucket_id = 'recas-media' and public.recas_is_admin());
+
+drop policy if exists recas_media_admin_select on storage.objects;
+create policy recas_media_admin_select on storage.objects for select to authenticated
+  using (bucket_id = 'recas-media' and public.recas_is_admin());
+
+drop policy if exists recas_media_admin_update on storage.objects;
+create policy recas_media_admin_update on storage.objects for update to authenticated
+  using (bucket_id = 'recas-media' and public.recas_is_admin())
+  with check (bucket_id = 'recas-media' and public.recas_is_admin());
+
+drop policy if exists recas_media_admin_delete on storage.objects;
+create policy recas_media_admin_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'recas-media' and public.recas_is_admin());
