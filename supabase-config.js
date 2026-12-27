@@ -10,8 +10,8 @@
       est assurée par les règles (RLS) du fichier SQL.
    ⚠️ Script classique, pas de « import ». Chargé APRÈS supabase.min.js.
    ============================================================ */
-var SUPABASE_URL = "https://VOTRE-PROJET.supabase.co";   // ← remplacer par l'URL du projet
-var SUPABASE_KEY = "VOTRE_CLE_PUBLISHABLE";                                      // ← remplacer par la clé publishable / anon
+var SUPABASE_URL = "https://xrkhuabllwoaxadndxdk.supabase.co";   // ← remplacer par l'URL du projet
+var SUPABASE_KEY = "sb_publishable_vzidSJuZTMBPS9u9reajow_TNMeWUhK";                                      // ← remplacer par la clé publishable / anon
 var RECAS_ADMIN_DOMAIN = "recas.app";   // l'identifiant « admin1 » devient admin1@recas.app dans Supabase Auth
 var RECAS_VAPID_PUBLIC_KEY = "";         // notifications push (facultatif) : clé publique VAPID — voir LISEZ-MOI-SUPABASE.md, section « Notifications »
 var RECAS_MAX_VIDEO_MB = 50;            // plan gratuit Supabase : 50 Mo max par fichier (mettre plus si vous passez au plan Pro)
