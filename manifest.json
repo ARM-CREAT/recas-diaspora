@@ -47,17 +47,6 @@
   ],
   "shortcuts": [
     {
-      "name": "Cotiser",
-      "short_name": "Cotiser",
-      "url": "./?go=cotisation",
-      "icons": [
-        {
-          "src": "icon-192.png",
-          "sizes": "192x192"
-        }
-      ]
-    },
-    {
       "name": "Mon espace — envoyer un reçu",
       "short_name": "Mon espace",
       "url": "./?go=espace",

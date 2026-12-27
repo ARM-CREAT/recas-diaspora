@@ -289,7 +289,6 @@ hr.s{border:0;border-top:1px solid var(--line);margin:18px 0}
       <button data-page="association">L'association</button>
       <button data-page="mission">Notre mission</button>
       <button data-page="adhesion">Adhérer</button>
-      <button data-page="cotisation">Cotiser</button>
       <button data-page="membres">Membres</button>
       <button data-page="procedure">En cas de décès</button>
       <button data-page="transparence">La caisse</button>
@@ -314,7 +313,6 @@ hr.s{border:0;border-top:1px solid var(--line);margin:18px 0}
       <p class="lead" id="heroLead">Association de la communauté africaine et de sa diaspora résidant dans la province de Tolède. Ensemble, nous veillons à ce qu'aucune famille n'affronte seule l'épreuve du deuil, et à ce que chaque membre puisse retourner reposer dignement sur la terre de ses ancêtres.</p>
       <div class="cta">
         <button class="b1" onclick="go('adhesion')">✊ Adhérer</button>
-        <button class="b2" onclick="go('cotisation')">💛 Cotiser</button>
         <button class="b3" onclick="go('procedure')">📋 En cas de décès</button>
       </div>
       <div style="margin-top:22px;font-family:var(--mono);font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:#e8eef6;opacity:.85">Rapatriement · Solidarité · Cotisation annuelle · Province de Tolède</div>
@@ -339,7 +337,6 @@ hr.s{border:0;border-top:1px solid var(--line);margin:18px 0}
     <div class="card hover">
       <h4>Comment ça marche</h4>
       <p>Chaque membre adhère, puis verse une cotisation libre (10 à 50 €) qui alimente la caisse commune. Quand chacun apporte sa part, personne ne manque de l'essentiel — et chaque famille est protégée.</p>
-      <button class="btn alt sm" onclick="go('cotisation')">Voir la cotisation →</button>
     </div>
   </div>
 
@@ -391,7 +388,7 @@ hr.s{border:0;border-top:1px solid var(--line);margin:18px 0}
 <!-- ADHÉSION -->
 <section class="page" id="page-adhesion">
   <div class="h-section"><h3>Adhérer à RECAS</h3><span class="sub">Numéro attribué automatiquement</span></div>
-  <p class="lead-p">L'adhésion ouvre droit à la solidarité de l'association. Après votre inscription, vous recevez votre numéro de membre, puis vous réglez votre cotisation (rubrique « Cotiser »).</p>
+  <p class="lead-p">L'adhésion ouvre droit à la solidarité de l'association. Après votre inscription, vous recevez votre numéro de membre.</p>
   <div class="card">
     <form id="frmAdh" onsubmit="event.preventDefault();soumettreAdhesion();">
       <div class="form-row">
@@ -415,47 +412,6 @@ hr.s{border:0;border-top:1px solid var(--line);margin:18px 0}
   </div>
 </section>
 
-<!-- COTISATION -->
-<section class="page" id="page-cotisation">
-  <div class="h-section"><h3>Cotiser</h3><span class="sub" id="cot-modele">Cotisation annuelle</span></div>
-  <p class="lead-p">Choisissez le montant qui vous correspond. Votre cotisation alimente la <strong>caisse de rapatriement</strong>, notre fonds commun de solidarité. Un effort modeste de chacun, une sécurité immense pour tous.</p>
-  <div class="grid c2">
-    <div class="card">
-      <h4>1 · Votre cotisation</h4>
-      <div class="form-row">
-        <div><label>Nom du membre *</label><input type="text" id="cotNom" required/></div>
-        <div><label>N° de membre (si connu)</label><input type="text" id="cotNum" placeholder="RECAS-2026-00001"/></div>
-      </div>
-      <label>Montant (€)</label>
-      <div class="tier-grid" id="cotTiers"></div>
-      <label>Ou montant libre</label>
-      <input type="number" id="cotLibre" min="1" placeholder="Saisir un montant en €"/>
-
-      <hr class="s"/>
-      <h4>2 · Moyen de paiement</h4>
-      <div class="payway">
-        <label><input type="radio" name="pm" value="bizum" checked/> 📲 Bizum</label>
-        <label><input type="radio" name="pm" value="virement"/> 🏦 Virement (IBAN)</label>
-        <label><input type="radio" name="pm" value="especes"/> 💶 Espèces (trésorier)</label>
-      </div>
-      <button class="btn gold" onclick="enregistrerCotisation()" style="margin-top:14px">Enregistrer ma cotisation</button>
-      <p class="muted" style="font-size:12px;margin-top:10px">Votre cotisation est enregistrée comme « en attente », puis confirmée par le trésorier dès réception du paiement.</p>
-    </div>
-
-    <div class="card">
-      <h4>Effectuer le paiement</h4>
-      <p class="muted" style="font-size:13px">Réglez par l'un de ces moyens, puis prévenez le trésorier (WhatsApp).</p>
-      <label style="margin-top:8px">📲 Bizum</label>
-      <div class="copybox"><span id="vBizum">+34 600 000 000</span><button class="btn alt sm" onclick="copier(document.getElementById('vBizum').textContent)">Copier</button></div>
-      <label style="margin-top:12px">🏦 Virement bancaire (IBAN)</label>
-      <div class="copybox"><span id="vIban">ES00 0000 0000 0000 0000 0000</span><button class="btn alt sm" onclick="copier(document.getElementById('vIban').textContent)">Copier</button></div>
-      <label style="margin-top:12px">💶 Espèces</label>
-      <p class="muted" style="font-size:13px;margin-top:2px">Auprès du trésorier lors des réunions, toujours contre un reçu.</p>
-      <hr class="s"/>
-      <p class="muted" style="font-size:12px">Le site n'enregistre aucune donnée bancaire : le paiement se fait depuis votre propre application ou banque.</p>
-    </div>
-  </div>
-</section>
 
 <!-- MEMBRES -->
 <section class="page" id="page-membres">
@@ -957,7 +913,6 @@ hr.s{border:0;border-top:1px solid var(--line);margin:18px 0}
       <a href="#" onclick="event.preventDefault();go('procedure')">En cas de décès</a></p></div>
     <div><h5>Participer</h5><p style="font-size:13px">
       <a href="#" onclick="event.preventDefault();go('adhesion')">Adhérer</a><br>
-      <a href="#" onclick="event.preventDefault();go('cotisation')">Cotiser</a><br>
       <a href="#" onclick="event.preventDefault();go('evenements')">Événements</a></p></div>
     <div><h5>Contact</h5><p style="font-size:13px" id="foot-contact"></p></div>
     <div><h5>Application</h5><p style="font-size:13px">Installez RECAS sur votre téléphone ou ordinateur pour un accès rapide, hors-ligne.<br><button class="btn sm gold" onclick="installerApp()" style="margin-top:8px">📲 Installer l'application</button></p></div>
@@ -1039,6 +994,7 @@ function aJour(num){
 
 /* ==================== ROUTING ==================== */
 function go(p){
+  if(!document.getElementById('page-'+p) && p!=='accueil') p='accueil';
   document.querySelectorAll('.page').forEach(s=>s.classList.remove('active'));
   const el=document.getElementById('page-'+p); if(el) el.classList.add('active');
   document.querySelectorAll('nav.menu button').forEach(b=>b.classList.toggle('active', b.dataset.page===p));
@@ -1072,7 +1028,7 @@ function renderAccueil(){
   // appel de solidarité
   const ap=state.cfg.appel||{};
   document.getElementById('homeSolidarity').innerHTML = (ap.actif && ap.msg)
-    ? `<div class="notice solidarity" style="margin-top:24px"><h4>🕊️ Appel à la solidarité</h4><p style="margin:0">${esc(ap.msg)}</p><div style="margin-top:8px"><button class="btn warn sm" onclick="go('cotisation')">Contribuer maintenant</button></div></div>` : '';
+    ? `<div class="notice solidarity" style="margin-top:24px"><h4>🕊️ Appel à la solidarité</h4><p style="margin:0">${esc(ap.msg)}</p></div>` : '';
   const an=[...state.annonces].sort((a,b)=>b.date-a.date)[0];
   document.getElementById('home-annonce').innerHTML = an
     ? `<span class="tag ${an.type==='Hommage'?'t':an.type==='Urgent'?'r':'v'}">${esc(an.type)}</span><h5>${esc(an.titre)}</h5><div class="meta">${fmtDate(an.date)}</div><p>${nl2br((an.txt||'').slice(0,180))}${(an.txt||'').length>180?'…':''}</p>`
@@ -1097,12 +1053,7 @@ function renderAssociation(){
 }
 
 function renderCotisationPage(){
-  document.getElementById('cot-modele').textContent='Cotisation '+(state.cfg.modele==='mensuelle'?'mensuelle':'annuelle');
-  document.getElementById('cotTiers').innerHTML=(state.cfg.tiers||[]).map(t=>`<button type="button" onclick="selTier(this,${t})">${t} €</button>`).join('');
-  document.getElementById('vBizum').textContent=state.cfg.bizum;
-  document.getElementById('vIban').textContent=state.cfg.iban;
 }
-function selTier(btn,v){ btn.parentNode.querySelectorAll('button').forEach(b=>b.classList.remove('sel')); btn.classList.add('sel'); document.getElementById('cotLibre').value=v; }
 
 function renderMembres(){
   document.getElementById('mem-count').textContent=state.membres.length+' membres';
@@ -1527,30 +1478,11 @@ function soumettreAdhesion(){
     <h3 style="text-align:center">🎉 Bienvenue dans RECAS</h3>
     <p>Votre adhésion est enregistrée. Voici votre numéro de membre :</p>
     <div class="center" style="font-family:var(--display);font-size:30px;font-weight:700;color:var(--vert-d);background:#f1faf3;padding:16px;border-radius:12px;border:2px dashed var(--vert);margin:14px 0">${num}</div>
-    <p>Prochaine étape : régler votre cotisation pour activer la solidarité de l'association.</p>
-    <div class="row"><button class="btn gold" onclick="fermerModal();document.getElementById('cotNum').value='${num}';document.getElementById('cotNom').value='${esc((m.prenom||'')+' '+m.nom)}';go('cotisation')">💛 Cotiser maintenant</button>
-    <button class="btn alt" onclick="fermerModal()">Plus tard</button></div>`);
+    <p>Le bureau vous contactera pour la suite : conservez bien votre numéro de membre.</p>
+    <div class="row"><button class="btn" onclick="fermerModal()">Fermer</button></div>`);
   document.getElementById('frmAdh').reset(); renderAll();
 }
 
-function enregistrerCotisation(){
-  const nom=val('cotNom'), num=val('cotNum'), montant=+val('cotLibre');
-  const pm=document.querySelector('input[name=pm]:checked').value;
-  if(!nom){ toast('⚠️ Indiquez le nom du membre'); return; }
-  if(!montant||montant<=0){ toast('⚠️ Choisissez un montant'); return; }
-  const moyen={bizum:'Bizum',virement:'Virement',especes:'Espèces'}[pm];
-  if(window.RDB) RDB.addCotis({ nom, num:(num||'').toUpperCase(), montant, moyen, statut:'En attente' }).catch(function(e){ toast('⚠️ Enregistrement impossible : '+((e&&(e.code||e.message))||'erreur')); }); else toast('⚠️ Connexion requise');
-  const inst = pm==='bizum' ? `Envoyez <strong>${montant} €</strong> par Bizum au <strong>${esc(state.cfg.bizum)}</strong>.`
-    : pm==='virement' ? `Virez <strong>${montant} €</strong> sur l'IBAN <strong>${esc(state.cfg.iban)}</strong> (motif : ${esc(num||nom)}).`
-    : `Remettez <strong>${montant} €</strong> en espèces au trésorier lors d'une réunion (un reçu vous sera remis).`;
-  modal(`<h3>💛 Merci pour votre solidarité</h3>
-    <p>Cotisation de <strong>${montant} €</strong> enregistrée pour <strong>${esc(nom)}</strong> (en attente de confirmation).</p>
-    <div class="notice" style="margin:12px 0">${inst}</div>
-    <p class="muted" style="font-size:13px">Prévenez le trésorier après paiement. Votre statut passera « à jour » dès confirmation.</p>
-    <button class="btn" onclick="fermerModal()">Fermer</button>`);
-  document.getElementById('cotLibre').value=''; document.querySelectorAll('#cotTiers button').forEach(b=>b.classList.remove('sel'));
-  renderAll();
-}
 
 function envoyerContact(){
   var p={nom:val('ctNom'),mail:val('ctMail'),txt:val('ctMsg')};
@@ -2052,7 +1984,7 @@ function ouvrirEspace(){
         +'<td><span class="pill '+(c.statut==='Confirmée'?'ok':'wait')+'">'+esc(c.statut)+'</span></td>'
         +'<td>'+(c.statut==='Confirmée'?'<button class="btn sm alt" onclick="recuCotisationPDF(\''+c.id+'\')">📄 Reçu</button>':'')+'</td></tr>'; }).join('')
       + '</tbody></table></div>'
-      : '<p class="muted">Aucune cotisation enregistrée. <a href="#cotisation" onclick="go(\'cotisation\')">Cotiser maintenant →</a></p>')
+      : '<p class="muted">Aucune cotisation enregistrée.</p>')
     +'</div>';
 }
 

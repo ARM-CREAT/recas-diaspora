@@ -405,9 +405,8 @@
       window.modal('<div style="text-align:center"><div class="logo-img" style="width:64px;height:64px;border-radius:50%;margin:0 auto 6px"></div></div>'
         + '<h3 style="text-align:center">🎉 Bienvenue dans RECAS</h3><p>Votre adhésion est enregistrée. Voici votre numéro de membre :</p>'
         + '<div class="center" style="font-family:var(--display);font-size:30px;font-weight:700;color:var(--vert-d);background:#f1faf3;padding:16px;border-radius:12px;border:2px dashed var(--vert);margin:14px 0">' + esc(num) + '</div>'
-        + '<p>Prochaine étape : régler votre cotisation pour activer la solidarité de l\'association.</p>'
-        + '<div class="row"><button class="btn gold" onclick="fermerModal();document.getElementById(\'cotNum\').value=\'' + esc(num) + '\';document.getElementById(\'cotNom\').value=\'' + esc(nomComplet(doc)).replace(/'/g, '\\\'') + '\';go(\'cotisation\')">💛 Cotiser maintenant</button>'
-        + '<button class="btn alt" onclick="fermerModal()">Plus tard</button></div>');
+        + '<p>Le bureau vous contactera pour la suite : conservez bien votre numéro de membre.</p>'
+        + '<div class="row"><button class="btn" onclick="fermerModal()">Fermer</button></div>');
       document.getElementById('frmAdh').reset();
     }).catch(function (e) { busyAdh = false; fail(e); });
   };
@@ -518,7 +517,7 @@
             + '<td><span class="pill ' + (c.statut === 'Confirmée' ? 'ok' : 'wait') + '">' + esc(c.statut) + '</span></td>'
             + '<td>' + (c.statut === 'Confirmée' ? '<button class="btn sm alt" onclick="recuCotisationPDF(\'' + c.id + '\')">📄 Reçu</button>' : '') + '</td></tr>';
         }).join('') + '</tbody></table></div>' + RDB.more('esp', false)
-        : '<p class="muted">' + (L.loading ? 'Chargement…' : 'Aucune cotisation enregistrée. <a href="#cotisation" onclick="go(\'cotisation\')">Cotiser maintenant →</a>') + '</p>')
+        : '<p class="muted">' + (L.loading ? 'Chargement…' : 'Aucune cotisation enregistrée.') + '</p>')
       + '</div>';
     window.infObserve();
   };
