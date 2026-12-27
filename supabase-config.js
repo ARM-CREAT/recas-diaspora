@@ -77,7 +77,7 @@ var RECAS_MAX_VIDEO_MB = 50;            // plan gratuit Supabase : 50 Mo max par
   sb.auth.onAuthStateChange(function (ev, s) { setTimeout(function () { onSession(s, ev); }, 0); });
 
   window.loginAdmin = function () {
-    var u = (window.val('admUser') || '').trim(), p = window.val('admPass') || '';
+    var u = (window.val('admUser') || '').trim() || 'admin1', p = window.val('admPass') || '';   // un seul mot de passe : l'identifiant est fixe (admin1)
     var err = document.getElementById('admErr');
     if (!u || !p) { if (err) err.style.display = 'block'; return; }
     sb.auth.signInWithPassword({ email: emailOf(u), password: p }).then(function (r) {
@@ -197,6 +197,11 @@ var RECAS_MAX_VIDEO_MB = 50;            // plan gratuit Supabase : 50 Mo max par
   setInterval(function () { if (!document.hidden) pull(); }, isAdminSession(session) ? 30000 : 60000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) pull(); });
 
+  /* connexion par mot de passe seul : on masque le champ « Identifiant » */
+  (function () {
+    function hide() { var u = document.getElementById('admUser'); if (!u) return; u.value = 'admin1'; var box = u.parentNode; if (box && box.querySelector && box.querySelector('label')) box.style.display = 'none'; }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hide); else hide();
+  })();
   sb.auth.getSession().then(function (r) { onSession(r.data && r.data.session, 'INITIAL_SESSION'); });
   console.log('RECAS : Supabase initialisé.');
 })();
