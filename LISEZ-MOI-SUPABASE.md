@@ -89,3 +89,17 @@ Les données restées dans un appareil (ancienne version) : **Paramètres → Im
 - Images de reçus : 3 Mo max (compressées automatiquement), stockées dans un bucket **privé** (visibles seulement par l'admin).
 - Un visiteur peut déposer des fichiers dans `incoming/` : l'admin peut les supprimer (🗑️), et chaque adhérent est limité à 30 reçus en attente.
 - Pensez à remplacer le mot de passe `recas123` par un mot de passe fort (Supabase → Authentication → Users).
+
+---
+
+# 🆕 Mise à jour v10 : formulaire de décès, PDF partout, Documents
+
+1. **Supabase → SQL Editor** : collez de nouveau TOUT `supabase/01-INSTALLER-TOUT.sql` → **Run** (rejouable sans danger). Il crée l'archive privée « Documents ».
+2. Poussez/déposez les fichiers sur GitHub (**sans écraser `supabase-config.js`** : il contient votre URL et votre clé). Nouveaux fichiers : `recas-docs.js`, `sw.js` (v10), `index.html`, `recas-modern.js`, `supabase/…`.
+3. Actualisez le site deux fois.
+
+**Formulaire de déclaration de décès** : page *En cas de décès* → « Remplir le formulaire ». Sections : défunt, décès, déclarant/famille, rapatriement, pièces fournies, décision du bureau. **Signatures** : Président, Secrétaire, Trésorier (noms repris du bureau), 4 autres membres/témoins, déclarant, cachet. On peut signer à l'écran (doigt/souris) ou imprimer et signer à la main. Le PDF vierge est aussi disponible. L'administrateur peut « Archiver dans Documents ».
+
+**PDF partout** : un bouton « 📄 PDF » apparaît au-dessus de chaque tableau/liste (adhérents, cotisations, réunions, rapports, caisse, annonces, événements, bureau, journal, reçus, documents, espace membre, listes publiques…). Adhérents et cotisations : toute la base (jusqu'à 20 000 lignes).
+
+**Admin → 📁 Documents** (archive privée, visible seulement par l'administrateur) : importer des fichiers (tous types, 50 Mo max), **📠 Scanner** (plusieurs pages → un PDF), **🎥 Caméra** (photo et vidéo, enregistrées directement), catégories, recherche, ouvrir/télécharger/partager/renommer/supprimer.

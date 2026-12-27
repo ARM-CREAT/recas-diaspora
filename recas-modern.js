@@ -277,12 +277,13 @@
   var R = { items: [], cursor: null, done: false, loading: false, statut: 'En attente', search: '', gen: 0 };
   var obs = null, sentObs = null;
 
+  RM.addTab = function () { return addTab.apply(null, arguments); };
   RM.zoom = function (src) { if (typeof window.modal === 'function') window.modal('<img class="rm-zoom" src="' + esc(src) + '" alt="Reçu"/><div style="margin-top:8px;text-align:right"><button class="btn" onclick="fermerModal()">Fermer</button></div>'); };
 
-  function addTab(key, label, html, onShow) {
+  function addTab(key, label, html, onShow, after) {
     var side = document.querySelector('.admin-side'), main = document.querySelector('.admin-main'); if (!side || !main || side.querySelector('[data-adm="' + key + '"]')) return;
     var b = document.createElement('button'); b.setAttribute('data-adm', key); b.innerHTML = label;
-    var ref = side.querySelector('[data-adm="cotis"]'); side.insertBefore(b, ref ? ref.nextSibling : null);
+    var ref = side.querySelector('[data-adm="' + (after || 'cotis') + '"]'); side.insertBefore(b, ref ? ref.nextSibling : null);
     var p = document.createElement('div'); p.className = 'admin-pane'; p.setAttribute('data-pane', key); p.style.display = 'none'; p.innerHTML = html; main.appendChild(p);
     b.onclick = function () {
       side.querySelectorAll('button').forEach(function (x) { x.classList.remove('active'); }); b.classList.add('active');
