@@ -274,7 +274,7 @@
   css('.rc{display:flex;gap:12px;flex-wrap:wrap;border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:10px;background:var(--card)}.rc img{width:110px;height:150px;object-fit:cover;border-radius:8px;border:1px solid var(--line);cursor:zoom-in;background:#ddd}.rc .f{flex:1;min-width:230px}'
     + '.rc .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-top:6px}.rc label{font-size:12px;color:var(--muted);display:block}.rc input,.rc select{width:100%;padding:7px;border:1px solid var(--line);border-radius:8px}'
     + '.rm-zoom{width:100%;max-height:78vh;object-fit:contain;border-radius:10px}.rm-ocr{font-size:11px;color:var(--muted);max-height:60px;overflow:auto;white-space:pre-wrap;margin-top:4px}');
-  var R = { items: [], cursor: null, done: false, loading: false, statut: 'En attente', search: '', gen: 0 };
+  var R = { items: [], cursor: null, done: false, loading: false, statut: '', search: '', gen: 0 };
   var obs = null, sentObs = null;
 
   RM.addTab = function () { return addTab.apply(null, arguments); };
@@ -300,7 +300,7 @@
       + '<label style="font-size:13px"><input type="checkbox" id="rmAdmColor"/> garder les couleurs</label><label style="font-size:13px"><input type="checkbox" id="rmAdmOcr" checked/> lecture automatique</label></div>'
       + '<input type="file" id="rmAdmCam" accept="image/*" capture="environment" style="display:none" onchange="RM.admAdd(this)"/><input type="file" id="rmAdmPick" accept="image/*" multiple style="display:none" onchange="RM.admAdd(this)"/>'
       + '<div id="rmAdmQ"></div></div>'
-      + '<div class="card rm-card"><div class="rm-row"><h4 style="margin:0">Reçus</h4><select id="rmFil" onchange="RM.recusFilter()"><option>En attente</option><option>Validé</option><option>Rejeté</option><option value="">Tous</option></select>'
+      + '<div class="card rm-card"><div class="rm-row"><h4 style="margin:0">Tous les reçus reçus (envoyés par les membres + scannés)</h4><select id="rmFil" onchange="RM.recusFilter()"><option value="">Tous les reçus</option><option>En attente</option><option>Validé</option><option>Rejeté</option></select><button class="btn sm alt" onclick="RM.recusPdf()">📄 Liste PDF</button>'
       + '<input type="search" id="rmSrch" placeholder="🔎 nom, n° RECAS ou réf. RC-…" oninput="RM.recusFilter()" style="flex:1;min-width:160px;padding:8px;border:1px solid var(--line);border-radius:8px"/></div>'
       + '<div id="rmRecus"></div></div>';
   }
@@ -334,7 +334,7 @@
   };
 
   RM.recusFilter = function () {
-    var f = $('rmFil'), s = $('rmSrch'); R.statut = f ? f.value : 'En attente'; R.search = s ? s.value : '';
+    var f = $('rmFil'), s = $('rmSrch'); R.statut = f ? f.value : ''; R.search = s ? s.value : '';
     clearTimeout(RM._ft); RM._ft = setTimeout(RM.recusReload, 250);
   };
   RM.recusReload = function () { R.items = []; R.cursor = null; R.done = false; R.loading = false; R.gen++; recusMore(); };
@@ -364,7 +364,7 @@
           + '<div class="rm-row" style="margin-top:8px"><button class="btn sm" onclick="RM.recuValider(\'' + esc(r.id) + '\',this)">✓ Valider la cotisation</button><button class="btn sm alt" onclick="RM.recuRejeter(\'' + esc(r.id) + '\')">✗ Rejeter</button><button class="btn sm warn" onclick="RM.recuSupp(\'' + esc(r.id) + '\')">🗑️</button></div>'
           : '<div class="muted" style="font-size:13px;margin-top:6px">' + esc(r.num || '') + ' · ' + (r.montant != null ? window.eur(r.montant) : '—') + ' · ' + esc(r.moyen || '') + (r.note ? ' · ' + esc(r.note) : '') + '</div>'
             + '<div class="rm-row" style="margin-top:8px"><button class="btn sm warn" onclick="RM.recuSupp(\'' + esc(r.id) + '\')">🗑️ Supprimer</button></div>')
-        + '<div class="rm-st" data-msg></div></div></div>';
+        + '<div class="rm-row" style="margin-top:6px"><button class="btn sm alt" onclick="RM.recuDl(\'' + esc(r.id) + '\')">⬇️ Télécharger le reçu</button></div><div class="rm-st" data-msg></div></div></div>';
     }).join('') || '<p class="muted" style="margin-top:10px">' + (R.loading ? 'Chargement…' : (R.err || 'Aucun reçu.')) + '</p>')
       + (R.done ? '' : '<div class="rm-sent" style="text-align:center;padding:12px"><span class="inf-spin"></span></div>');
     recusNames(); watchImgs(); bindPdf(); watchSentinel();
@@ -397,6 +397,20 @@
     var s = document.querySelector('#rmRecus .rm-sent'); if (!s || !('IntersectionObserver' in window)) return;
     if (sentObs) sentObs.disconnect(); sentObs = new IntersectionObserver(function (es) { if (es[0].isIntersecting) recusMore(); }, { rootMargin: '300px' }); sentObs.observe(s);
   }
+  RM.recuDl = function (id) {
+    var r = R.items.filter(function (x) { return x.id === id; })[0]; if (!r) return;
+    var ext = r.mime === 'application/pdf' || /\.pdf$/i.test(r.path || '') ? 'pdf' : 'jpg', nm = 'recu-' + (r.ref || r.num || 'sans-ref') + '.' + ext;
+    RM.signedUrl(r.path).then(function (u) { return fetch(u).then(function (x) { return x.blob(); }); }).then(function (b) {
+      var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nm; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    }).catch(function () { T('⚠️ Téléchargement impossible'); });
+  };
+  RM.recusPdf = function () {
+    if (!window.RD) { T('PDF indisponible'); return; } T('Préparation du PDF…');
+    var rows = [], cur = null;
+    (function next() { return rpc('recas_list_recus', { p_statut: R.statut, p_search: R.search, p_after_k: cur ? cur.k : null, p_after_id: cur ? cur.id : null, p_limit: 200 }).then(function (a) { a = a || []; a.forEach(function (r) { rows.push([window.fmtDate(r.date), r.ref || '', r.num || '', ((r.prenomDecl || '') + ' ' + (r.nomDecl || r.nom || '')).trim(), r.telDecl || '', r.montant != null ? String(r.montant) : '', r.statut]); }); if (a.length === 200 && rows.length < 5000) { cur = { k: a[199]._k, id: a[199].id }; return next(); } }); })()
+      .then(function () { return RD.table('Reçus des membres', ['Date', 'Réf.', 'N° adhérent', 'Nom', 'Téléphone', 'Montant (€)', 'Statut'], rows, 'RECAS-recus-' + new Date().toISOString().slice(0, 10) + '.pdf'); })
+      .catch(function (e) { T('⚠️ ' + errTxt(e)); });
+  };
   function card(id) { return document.querySelector('#rmRecus .rc[data-id="' + id + '"]'); }
   function msg(id, t, cls) { var c = card(id), m = c && c.querySelector('[data-msg]'); if (m) { m.className = 'rm-st ' + (cls || ''); m.textContent = t; } }
   RM.recuValider = function (id, btn) {
@@ -608,13 +622,13 @@
   }
   function updKpi() {
     var s = (window.RDB && RDB.stats) || {}, a = $('aKpiRecus'), b = $('aKpiAtt'); if (a) a.textContent = (s.recusAttente || 0).toLocaleString('fr-FR'); if (b) b.textContent = (s.attente || 0).toLocaleString('fr-FR');
-    var tab = document.querySelector('.admin-side [data-adm="recus"]'); if (tab) tab.innerHTML = '🧾 Reçus scannés' + (s.recusAttente ? ' <span class="pill late" style="font-size:11px">' + s.recusAttente + '</span>' : '');
+    var tab = document.querySelector('.admin-side [data-adm="recus"]'); if (tab) tab.innerHTML = '🧾 Reçus des membres' + (s.recusAttente ? ' <span class="pill late" style="font-size:11px">' + s.recusAttente + '</span>' : '');
   }
   var lastRecus = -1;
   function adminUi() {
     if (!isAdmin()) return;
     addTab('verif', '🔳 Vérifier une carte', verifPane(), function () { });
-    addTab('recus', '🧾 Reçus scannés', recusPane(), function () { RM.recusReload(); });
+    addTab('recus', '🧾 Reçus des membres', recusPane(), function () { RM.recusReload(); });
     if (window.RECAS_VAPID_PUBLIC_KEY) addTab('notif', '🔔 Notifications', notifPane(), function () { rpc('recas_push_count').then(function (n) { var e = $('rmPushN'); if (e) e.textContent = n; }).catch(function () { }); });
     dashboard(); updKpi();
     var n = (window.RDB && RDB.stats && RDB.stats.recusAttente) || 0;
