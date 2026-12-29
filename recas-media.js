@@ -254,7 +254,7 @@
     }
     var am = $('admAlbums'); if (am && !am.contains(document.activeElement)) {
       var als = albums().slice().reverse();
-      am.innerHTML = als.map(function (a) {
+      am.innerHTML = window.infList('aalb', als).map(function (a) {
         var items = window.infList('admit_' + a.id, a.items || []).map(function (it) {
           var apercu = it.type === 'image' ? '<img src="' + esc(it.url) + '" style="width:36px;height:36px;border-radius:6px;object-fit:cover;margin-right:8px"/>' : '';
           var lib = (NOMS[it.type] || (it.type === 'image' ? 'Photo' : it.type === 'file' ? 'Fichier' : it.type));
@@ -269,7 +269,7 @@
           + '<button class="btn sm" onclick="addLien(\'' + a.id + '\')">+ Ajouter le lien</button>'
           + '<hr class="s"/><div class="drop" ondrop="dropMedias(event,\'' + a.id + '\')" ondragover="dragOver(event)" ondragleave="dragLeave(event)" style="border:2px dashed var(--line);border-radius:10px;padding:18px;text-align:center;color:var(--muted)">'
           + '📂 Glissez ici vos photos, vidéos ou fichiers, ou utilisez l\'onglet « 📷 Caméra &amp; fichiers ».</div>';
-      }).join('') || '<p class="muted">Aucun album. Créez-en un ci-dessus.</p>';
+      }).join('') + window.infMore('aalb', als.length, false) || '<p class="muted">Aucun album. Créez-en un ci-dessus.</p>';
     }
     majSelectAlbum();
   };

@@ -560,8 +560,9 @@
     var el = document.getElementById('seancesList'); if (!el) return;
     var list = (state.presences || []).slice().reverse();
     var missing = [];
-    el.innerHTML = list.map(function (s) {
-      var chips = (s.presents || []).map(function (num) {
+    var scr = {}; el.querySelectorAll('[data-sid]').forEach(function (b) { scr[b.dataset.sid] = b.scrollTop; });
+    el.innerHTML = window.infList('pres', list).map(function (s) {
+      var chips = window.infList('pp_' + s.id, s.presents || []).map(function (num) {
         var m = RDB.mem(num); if (!m) missing.push(num);
         return '<span class="pill ok" style="margin:2px;display:inline-flex;gap:6px;align-items:center">' + esc(m ? nomComplet(m) : num) + ' <span class="muted">' + esc(num) + '</span>'
           + '<a href="javascript:void(0)" onclick="togglePresent(\'' + s.id + '\',\'' + num + '\')" title="Retirer" style="text-decoration:none">✕</a></span>';
@@ -573,8 +574,9 @@
         + '<div class="muted" style="font-size:12px;margin-bottom:8px">' + esc(s.date) + '</div>'
         + '<div style="display:flex;gap:8px;margin-bottom:8px"><input type="text" id="pn_' + s.id + '" placeholder="N° adhérent (RECAS-2026-00001)" style="flex:1" onkeydown="if(event.key===\'Enter\')ajouterPresent(\'' + s.id + '\')"/>'
         + '<button class="btn sm" onclick="ajouterPresent(\'' + s.id + '\')">+ Présent</button></div>'
-        + '<div style="max-height:220px;overflow-y:auto">' + (chips || '<p class="muted">Aucun présent enregistré.</p>') + '</div></div>';
-    }).join('') || '<p class="muted center">Aucune séance. Créez-en une ci-dessus.</p>';
+        + '<div data-sid="' + s.id + '" style="max-height:220px;overflow-y:auto">' + (chips || '<p class="muted">Aucun présent enregistré.</p>') + window.infMore('pp_' + s.id, (s.presents || []).length, false) + '</div></div>';
+    }).join('') + window.infMore('pres', list.length, false) || '<p class="muted center">Aucune séance. Créez-en une ci-dessus.</p>';
+    el.querySelectorAll('[data-sid]').forEach(function (b) { if (scr[b.dataset.sid]) b.scrollTop = scr[b.dataset.sid]; });
     if (missing.length && !window.__presFetch) {
       window.__presFetch = true;
       RDB.need(missing).then(function () { window.__presFetch = false; window.renderPresences(); });

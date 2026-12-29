@@ -737,7 +737,7 @@ hr.s{border:0;border-top:1px solid var(--line);margin:18px 0}
         <div class="admin-pane" data-pane="compta" style="display:none">
           <div class="card">
             <div class="row"><h4 style="margin:0">Bilan comptable</h4>
-              <span class="right"><select id="comptaAnnee" onchange="renderCompta()" style="width:auto"></select></span></div>
+              <span class="right"><select id="comptaAnnee" onchange="infShown.crap=INF_BATCH;renderCompta()" style="width:auto"></select></span></div>
             <div id="comptaBody" style="margin-top:12px"></div>
             <button class="btn gold" onclick="bilanPDF()" style="margin-top:12px">📄 Générer le bilan PDF</button>
           </div>
@@ -1165,10 +1165,11 @@ function renderMedias(){
   if(gl){
     var albums=state.albums||[];
     if(!albums.length){ gl.innerHTML='<p class="muted">Aucun album pour le moment.</p>'; return; }
-    gl.innerHTML=albums.slice().reverse().map(function(a){
-      var items=(a.items||[]).map(function(it){ return '<div class="gal-item">'+mediaEmbed(it)+(it.titre?'<div class="muted" style="font-size:12px;margin-top:4px">'+esc(it.titre)+'</div>':'')+'</div>'; }).join('');
-      return '<div class="card" style="margin-bottom:18px"><div style="font-family:var(--display);font-weight:600;font-size:18px;color:var(--bleu)">'+esc(a.titre)+'</div>'+(a.desc?'<div class="muted" style="font-size:13px;margin:2px 0 10px">'+esc(a.desc)+'</div>':'<div style="height:8px"></div>')+'<div class="gal-grid">'+(items||'<p class="muted">Album vide.</p>')+'</div></div>';
-    }).join('');
+    var albL=albums.slice().reverse();
+    gl.innerHTML=infList('gal',albL).map(function(a){
+      var items=infList('gi'+a.id,a.items||[]).map(function(it){ return '<div class="gal-item">'+mediaEmbed(it)+(it.titre?'<div class="muted" style="font-size:12px;margin-top:4px">'+esc(it.titre)+'</div>':'')+'</div>'; }).join('');
+      return '<div class="card" style="margin-bottom:18px"><div style="font-family:var(--display);font-weight:600;font-size:18px;color:var(--bleu)">'+esc(a.titre)+'</div>'+(a.desc?'<div class="muted" style="font-size:13px;margin:2px 0 10px">'+esc(a.desc)+'</div>':'<div style="height:8px"></div>')+'<div class="gal-grid">'+(items||'<p class="muted">Album vide.</p>')+'</div>'+infMore('gi'+a.id,(a.items||[]).length,false)+'</div>';
+    }).join('')+infMore('gal',albL.length,false);
   }
 }
 /* Compression d'image côté navigateur (prête pour l'upload Storage — étape 3) */
@@ -1224,18 +1225,19 @@ function renderAdminMedias(){
   var am=document.getElementById('admAlbums');
   if(am){
     var albums=state.albums||[];
-    am.innerHTML=albums.slice().reverse().map(function(a){
-      var items=(a.items||[]).map(function(it){
+    var aAlb=albums.slice().reverse();
+    am.innerHTML=infList('aalb',aAlb).map(function(a){
+      var items=infList('ai'+a.id,a.items||[]).map(function(it){
         var fn = it.type==='image' ? 'suppImage' : 'suppItem'; var icon = it.type==='youtube'?'▶️ YouTube': it.type==='tiktok'?'🎵 TikTok': '🖼️ Photo'; var apercu = it.type==='image' ? '<img src="'+it.url+'" style="width:36px;height:36px;border-radius:6px;object-fit:cover;margin-right:8px"/>' : ''; return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px"><span style="font-size:13px;display:flex;align-items:center">'+apercu+icon+(it.titre?' — '+esc(it.titre):'')+'</span><button class="btn sm warn" onclick="'+fn+'(\''+a.id+'\',\''+it.id+'\')">🗑️</button></div>';
       }).join('')||'<p class="muted" style="font-size:13px">Album vide.</p>';
       return '<div class="card" style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong>'+esc(a.titre)+'</strong><button class="btn sm warn" onclick="suppAlbum(\''+a.id+'\')">Supprimer</button></div>'
         +(a.desc?'<div class="muted" style="font-size:12px">'+esc(a.desc)+'</div>':'')
-        +'<div style="margin:10px 0">'+items+'</div>'
+        +'<div style="margin:10px 0">'+items+infMore('ai'+a.id,(a.items||[]).length,false)+'</div>'
         +'<div class="form-row"><div><label>Lien YouTube / TikTok</label><input type="text" id="lien_'+a.id+'" placeholder="https://..."/></div><div><label>Légende (option)</label><input type="text" id="lienT_'+a.id+'"/></div></div>'
         +'<button class="btn sm" onclick="addLien(\''+a.id+'\')">+ Ajouter la vidéo</button>'
         +'<hr class="s"/><div class="drop" ondrop="dropPhotos(event,\''+a.id+'\')" ondragover="dragOver(event)" ondragleave="dragLeave(event)" style="border:2px dashed var(--line);border-radius:10px;padding:18px;text-align:center;color:var(--muted)">📷 Glissez vos photos ici, ou <label style="color:var(--bleu);text-decoration:underline;cursor:pointer">choisissez-les<input type="file" accept="image/*" multiple style="display:none" onchange="uploadPhotosAlbum(\''+a.id+'\', this.files)"/></label></div>'
         +'<div id="up_wrap_'+a.id+'" style="display:none;margin-top:8px"><div style="background:var(--bg);border-radius:8px;overflow:hidden;height:22px"><div id="up_bar_'+a.id+'" style="background:var(--orange);color:#fff;font-size:12px;line-height:22px;text-align:center;height:100%;width:0%">0%</div></div></div>';
-    }).join('')||'<p class="muted">Aucun album. Créez-en un ci-dessus.</p>';
+    }).join('')+infMore('aalb',aAlb.length,false)||'<p class="muted">Aucun album. Créez-en un ci-dessus.</p>';
   }
 }
 
@@ -2069,9 +2071,10 @@ function suppSeance(id){ if(!confirm('Supprimer cette séance ?'))return; state.
 function renderPresences(){
   var el=document.getElementById('seancesList'); if(!el) return;
   var list=(state.presences||[]).slice().reverse();
-  el.innerHTML = list.map(function(s){
-    var mem=(state.membres||[]).slice().sort(function(a,b){ return ((a.nom||'')+' '+(a.prenom||'')).localeCompare((b.nom||'')+' '+(b.prenom||''),'fr',{sensitivity:'base'}); });
-    var lignes = mem.map(function(m){
+  var scr={}; el.querySelectorAll('[data-sid]').forEach(function(b){ scr[b.dataset.sid]=b.scrollTop; });
+  el.innerHTML = infList('pres',list).map(function(s){
+    var memAll=(state.membres||[]).slice().sort(function(a,b){ return ((a.nom||'')+' '+(a.prenom||'')).localeCompare((b.nom||'')+' '+(b.prenom||''),'fr',{sensitivity:'base'}); });
+    var mem=memAll, lignes = infList('pm'+s.id,memAll).map(function(m){
       var ok = (s.presents||[]).indexOf(m.num)>=0;
       return '<label style="display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;background:'+(ok?'#eaf6ee':'transparent')+';cursor:pointer">'
         +'<input type="checkbox" '+(ok?'checked':'')+' onchange="togglePresent(\''+s.id+'\',\''+m.num+'\')"/>'
@@ -2083,8 +2086,9 @@ function renderPresences(){
       +'<button class="btn sm alt" onclick="feuillePresencePDF(\''+s.id+'\')">📄 PDF</button> '
       +'<button class="btn sm warn" onclick="suppSeance(\''+s.id+'\')">🗑️</button></span></div>'
       +'<div class="muted" style="font-size:12px;margin-bottom:8px">'+esc(s.date)+'</div>'
-      +'<div style="max-height:260px;overflow-y:auto;border:1px solid var(--line);border-radius:8px;padding:6px">'+(lignes||'<p class="muted">Aucun membre</p>')+'</div></div>';
-  }).join('') || '<p class="muted center">Aucune séance. Créez-en une ci-dessus.</p>';
+      +'<div data-sid="'+s.id+'" style="max-height:260px;overflow-y:auto;border:1px solid var(--line);border-radius:8px;padding:6px">'+(lignes||'<p class="muted">Aucun membre</p>')+infMore('pm'+s.id,memAll.length,false)+'</div></div>';
+  }).join('') + infMore('pres',list.length,false) || '<p class="muted center">Aucune séance. Créez-en une ci-dessus.</p>';
+  el.querySelectorAll('[data-sid]').forEach(function(b){ if(scr[b.dataset.sid]) b.scrollTop=scr[b.dataset.sid]; });
 }
 function feuillePresencePDF(sid){
   var s=(state.presences||[]).find(function(x){return x.id===sid;}); if(!s) return;
@@ -2163,7 +2167,8 @@ function renderCompta(){
     +'</tbody></table></div>'
     +'<hr class="s"/><h4 style="margin:0 0 8px">Rapatriements financés ('+rap.length+')</h4>'
     +(rap.length ? '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Date</th><th>Nom</th><th>Destination</th><th>Coût</th></tr></thead><tbody>'
-      + rap.map(function(r){ return '<tr><td>'+fmtDate(r.date)+'</td><td>'+esc(r.nom||'—')+'</td><td>'+esc(r.pays||'—')+'</td><td><strong>'+eur(r.cout||0)+'</strong></td></tr>'; }).join('')
+      + infList('crap',rap).map(function(r){ return '<tr><td>'+fmtDate(r.date)+'</td><td>'+esc(r.nom||'—')+'</td><td>'+esc(r.pays||'—')+'</td><td><strong>'+eur(r.cout||0)+'</strong></td></tr>'; }).join('')
+      + infMore('crap',rap.length,true,4)
       +'</tbody></table></div>' : '<p class="muted">Aucun rapatriement cette année.</p>')
     +'<p class="muted" style="font-size:12px;margin-top:10px">'+cot.length+' cotisation(s) confirmée(s) sur l\'exercice '+an+'.</p>';
 }
