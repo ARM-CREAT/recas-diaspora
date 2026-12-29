@@ -489,15 +489,74 @@
   });
 
   /* --- espace membre --- */
+  /* Espace PRIVÉ : n° + code personnel (téléphone seulement à la 1re connexion). Rien n'est mémorisé sur l'appareil. */
+  var espTimer = null, espHideAt = 0;
+  function espBox() { return document.getElementById('espaceContenu'); }
+  function espMsg(h) { var el = espBox(); if (el) el.innerHTML = '<div class="card">' + h + '</div>'; }
+  function espArm() {
+    clearTimeout(espTimer); if (!window.__espNum || isAdmin()) return;
+    espTimer = setTimeout(function () { window.espaceQuitter(true); }, 5 * 60 * 1000);
+  }
+  ['click', 'keydown', 'touchstart', 'scroll'].forEach(function (ev) { document.addEventListener(ev, function () { if (window.__espNum) espArm(); }, { passive: true }); });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) espHideAt = Date.now();
+    else if (window.__espNum && espHideAt && Date.now() - espHideAt > 2 * 60 * 1000) window.espaceQuitter(true);
+  });
+  window.espaceQuitter = function (auto) {
+    var num = window.__espNum;
+    clearTimeout(espTimer); window.__espNum = ''; window.__espTel = ''; window.__espPhone = '';
+    if (num) { delete memIdx[num]; }
+    delete lists['esp'];
+    ['espNum', 'espTel'].forEach(function (id) { var i = document.getElementById(id); if (i) i.value = ''; });
+    var el = espBox(); if (el) el.innerHTML = auto === true ? '<div class="card"><p class="muted">🔒 Session fermée automatiquement pour protéger vos données. Reconnectez-vous avec votre code.</p></div>' : '';
+    var lg = document.getElementById('espaceLogin'); if (lg) lg.style.display = '';
+    try { if (window.RM && RM.resetMember) RM.resetMember(); } catch (e) { }
+  };
+  (function () { var og = window.go; if (typeof og === 'function' && !og.__esp) { window.go = function (pg) { if (pg !== 'espace' && pg !== 'recu' && window.__espNum && !isAdmin()) window.espaceQuitter(); return og.apply(this, arguments); }; window.go.__esp = 1; } })();
   window.ouvrirEspace = function () {
-    var num = (val('espNum') || '').trim().toUpperCase(), el = document.getElementById('espaceContenu'); if (!el) return;
-    var tel = (val('espTel') || '').trim();
-    window.__espNum = num; window.__espTel = tel;
-    el.innerHTML = '<div class="card"><p class="muted">Recherche…</p></div>';
-    if (isAdmin()) { RDB.need(num).then(function () { window.renderEspace(); }); return; }
-    if (!num || digits(tel).length < 6) { window.__espNum = ''; el.innerHTML = '<div class="card"><p class="muted">Saisissez votre numéro d\'adhérent <strong>et</strong> le téléphone donné à l\'inscription.</p></div>'; return; }
-    rpc('recas_space', { p_num: num, p_tel: tel }).then(function (m) { if (m) putMem(m); else delete memIdx[num]; delete lists['esp']; window.renderEspace(); })
-      .catch(function (e) { fail(e); });
+    var num = (val('espNum') || '').trim().toUpperCase(), secret = (val('espTel') || '').trim(), el = espBox(); if (!el) return;
+    if (isAdmin()) { window.__espNum = num; window.__espTel = ''; el.innerHTML = '<div class="card"><p class="muted">Recherche…</p></div>'; RDB.need(num).then(function () { window.renderEspace(); }); return; }
+    if (!num || !secret) { espMsg('<p class="muted">Saisissez votre n° d\'adhérent <strong>et</strong> votre code personnel. <em>Première connexion : saisissez le téléphone donné à l\'inscription.</em></p>'); return; }
+    espMsg('<p class="muted">Vérification…</p>');
+    rpc('recas_espace_login', { p_num: num, p_secret: secret }).then(function (r) {
+      r = r || {};
+      if (r.locked) { espMsg('<p class="rm-ko">🔒 Trop d\'essais. Compte bloqué pour ' + esc(String(r.minutes || 15)) + ' min. Réessayez plus tard, ou contactez le bureau.</p>'); return; }
+      if (!r.ok) { espMsg('<p class="rm-ko">⚠️ N° d\'adhérent ou code incorrect' + (r.restants != null ? ' — il vous reste ' + esc(String(r.restants)) + ' essai(s) avant blocage' : '') + '.</p><p class="muted" style="font-size:13px">Code oublié ? Demandez au bureau de le réinitialiser.</p>'); return; }
+      if (r.needPin) { espCreatePin(num, secret); return; }
+      window.__espNum = num; window.__espTel = secret; window.__espPhone = (r.membre && r.membre.tel) || '';
+      if (r.membre) { var pub = {}; Object.keys(r.membre).forEach(function (k) { if (['tel', 'email', 'ddn', 'adr'].indexOf(k) < 0) pub[k] = r.membre[k]; }); putMem(pub); }
+      delete lists['esp']; var inp = document.getElementById('espTel'); if (inp) inp.value = '';
+      var lg = document.getElementById('espaceLogin'); if (lg) lg.style.display = 'none';
+      window.renderEspace(); espArm();
+    }).catch(function (e) { fail(e); });
+  };
+  function espCreatePin(num, phone) {
+    espMsg('<h4 style="margin:0 0 6px">🔑 Créez votre code personnel</h4><p class="muted" style="font-size:13px">C\'est votre première connexion. Choisissez un code secret (6 caractères minimum, différent de votre téléphone). Il protège votre espace : ne le partagez avec personne.</p>'
+      + '<div class="form-row"><div><label>Nouveau code</label><input type="password" id="espPin1" autocomplete="new-password"/></div><div><label>Confirmez</label><input type="password" id="espPin2" autocomplete="new-password"/></div></div>'
+      + '<button class="btn" id="espPinGo" style="margin-top:10px">Enregistrer mon code</button><div class="rm-st" id="espPinMsg"></div>');
+    document.getElementById('espPinGo').onclick = function () {
+      var a = val('espPin1') || '', b = val('espPin2') || '', msg = document.getElementById('espPinMsg');
+      if (a.length < 6) { msg.textContent = '⚠️ 6 caractères minimum.'; return; }
+      if (a !== b) { msg.textContent = '⚠️ Les deux codes ne sont pas identiques.'; return; }
+      msg.textContent = 'Enregistrement…';
+      rpc('recas_espace_set_pin', { p_num: num, p_secret: phone, p_new: a }).then(function (r) {
+        if (!r || !r.ok) { msg.textContent = '⚠️ ' + ((r && r.error) || 'Impossible d\'enregistrer le code.'); return; }
+        var n = document.getElementById('espNum'), t = document.getElementById('espTel'); if (n) n.value = num; if (t) t.value = a; window.ouvrirEspace();
+      }).catch(function (e) { fail(e); });
+    };
+  }
+  window.espaceChangerCode = function () {
+    var num = window.__espNum; if (!num) return;
+    var el = document.getElementById('espCode'); if (!el) return;
+    el.innerHTML = '<div class="form-row"><div><label>Code actuel</label><input type="password" id="espOld" autocomplete="current-password"/></div><div><label>Nouveau code</label><input type="password" id="espNew" autocomplete="new-password"/></div></div>'
+      + '<button class="btn sm" id="espNewGo" style="margin-top:8px">Changer mon code</button><span class="rm-st" id="espNewMsg"></span>';
+    document.getElementById('espNewGo').onclick = function () {
+      var msg = document.getElementById('espNewMsg'), n = val('espNew') || ''; if (n.length < 6) { msg.textContent = ' ⚠️ 6 caractères minimum.'; return; }
+      rpc('recas_espace_set_pin', { p_num: num, p_secret: val('espOld') || '', p_new: n }).then(function (r) {
+        if (!r || !r.ok) { msg.textContent = ' ⚠️ ' + ((r && r.error) || 'Code actuel incorrect' + (r && r.restants != null ? ' (' + r.restants + ' essai(s) restant(s))' : '')); return; }
+        window.__espTel = n; el.innerHTML = '<span class="rm-ok">✓ Code modifié.</span>';
+      }).catch(function (e) { fail(e); });
+    };
   };
   window.renderEspace = function () {
     var num = window.__espNum, el = document.getElementById('espaceContenu'); if (!num || !el) return;
@@ -509,7 +568,8 @@
       + '<div class="muted">' + esc(m.num) + ' · membre depuis ' + window.fmtDate(m.date) + '</div></div></div><hr class="s"/>'
       + '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="pill ' + (isOk(m) ? 'ok' : 'late') + '" style="font-size:14px;padding:6px 14px">' + (isOk(m) ? '✓ Cotisation à jour' : '⚠️ Cotisation en retard') + '</span>'
       + '<button class="btn sm gold" onclick="carteAdherentPDF(\'' + m.num + '\')">🪪 Ma carte d\'adhérent</button>'
-      + '<button class="btn sm alt" onclick="attestationPDF(\'' + m.num + '\')">📄 Mon attestation</button></div>'
+      + '<button class="btn sm alt" onclick="attestationPDF(\'' + m.num + '\')">📄 Mon attestation</button>'
+      + (isAdmin() ? '' : '<button class="btn sm alt" onclick="espaceChangerCode()">🔑 Changer mon code</button><button class="btn sm warn" onclick="espaceQuitter()">🔒 Me déconnecter</button>') + '</div><div id="espCode" style="margin-top:8px"></div>'
       + '<hr class="s"/><h4 style="margin:0 0 8px">Mes cotisations</h4>'
       + (L.items.length ? '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Date</th><th>Montant</th><th>Moyen</th><th>Statut</th><th></th></tr></thead><tbody>'
         + L.items.map(function (c) {

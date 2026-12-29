@@ -222,7 +222,7 @@
 
   function init() {
     buildPage();
-    var op = window.go; if (typeof op === 'function' && !op.__rv) { window.go = function (p) { var r = op.apply(this, arguments); if (p === 'recu') { hist(); if (window.__espNum && $('rv_num') && !$('rv_num').value) RV.prefill({ num: window.__espNum, tel: window.__espTel }); } return r; }; window.go.__rv = 1; }
+    var op = window.go; if (typeof op === 'function' && !op.__rv) { window.go = function (p) { var r = op.apply(this, arguments); if (p === 'recu') { hist(); if (window.__espNum && $('rv_num') && !$('rv_num').value) RV.prefill({ num: window.__espNum, tel: window.__espPhone }); } return r; }; window.go.__rv = 1; }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
   console.log('RECAS : envoi de reçu bancaire prêt.');

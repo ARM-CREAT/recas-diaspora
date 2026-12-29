@@ -110,3 +110,12 @@ Les données restées dans un appareil (ancienne version) : **Paramètres → Im
 - Après l'envoi, il reçoit une référence **RC-XXXXXXXX** et peut télécharger son **justificatif d'envoi en PDF**. Il peut suivre l'état avec la référence + son téléphone.
 - Côté admin (onglet Reçus) : infos déclarées, miniatures PDF, alerte si le nom déclaré diffère du dossier, recherche par référence RC-.
 - **À faire : relancer `supabase/01-INSTALLER-TOUT.sql` dans Supabase → SQL Editor** (nouvelle migration 20261229000000_recas_recu_banque.sql), puis actualiser le site 2 fois.
+
+## v12 — « Mon espace » privé
+
+- Chaque adhérent a un **code personnel** (6 caractères minimum), stocké haché dans Supabase, jamais en clair.
+- **1re connexion** : n° d'adhérent + téléphone d'inscription, puis l'adhérent crée son code. Ensuite : n° + code (le téléphone ne donne plus accès à l'espace).
+- **5 essais ratés = blocage 15 minutes.**
+- L'espace se ferme tout seul après 5 min d'inactivité, quand on quitte la page ou après 2 min d'onglet masqué ; bouton « Me déconnecter ». Rien n'est mémorisé sur l'appareil.
+- Code oublié : admin → « 🔳 Vérifier une carte » → « Code personnel d'un adhérent » → Réinitialiser.
+- **À faire : relancer `supabase/01-INSTALLER-TOUT.sql`** dans Supabase → SQL Editor (nouvelle migration 20261229000100_recas_espace_prive.sql).

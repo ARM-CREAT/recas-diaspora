@@ -496,10 +496,10 @@ hr.s{border:0;border-top:1px solid var(--line);margin:18px 0}
 <section class="page" id="page-espace">
   <div class="h-section"><h3>Mon espace</h3><span class="sub">Consultez votre situation</span></div>
   <div class="card" id="espaceLogin">
-    <p class="muted" style="font-size:14px">Saisissez votre numéro d'adhérent et votre téléphone pour consulter votre situation, vos cotisations et télécharger votre carte.</p>
+    <p class="muted" style="font-size:14px">🔒 Espace strictement personnel : il n'est visible que par vous. Saisissez votre n° d'adhérent et votre code personnel. <strong>Première connexion</strong> : saisissez le téléphone donné à l'inscription, puis créez votre code. L'espace se ferme tout seul après 5 minutes d'inactivité.</p>
     <div class="form-row">
-      <div><label>N° d'adhérent</label><input type="text" id="espNum" placeholder="RECAS-2026-00001"/></div>
-      <div><label>Téléphone d'inscription</label><input type="tel" id="espTel" placeholder="+34 600 000 000" autocomplete="tel"/></div>
+      <div><label>N° d'adhérent</label><input type="text" id="espNum" placeholder="RECAS-2026-00001" autocomplete="off"/></div>
+      <div><label>Code personnel</label><input type="password" id="espTel" placeholder="Votre code (1re fois : téléphone)" autocomplete="off"/></div>
     </div>
     <button class="btn" onclick="ouvrirEspace()" style="margin-top:10px">Consulter</button>
   </div>

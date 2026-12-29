@@ -209,7 +209,7 @@
     var keep = b.querySelector('.rm-queue');
     var h = '<div class="card rm-card"><h4 style="margin:0 0 6px">🧾 Envoyer mon reçu de cotisation</h4>'
       + '<p class="muted" style="font-size:13px;margin:0 0 8px">Photographiez votre reçu ou la preuve de paiement (virement, Bizum, mandat…). Le bureau le vérifie et active votre cotisation. Vous pouvez en envoyer autant que nécessaire.</p>'
-      + '<div class="rm-row"><button class="btn gold" onclick="go(\'recu\');RV&&RV.prefill({num:window.__espNum,tel:window.__espTel})">🧾 Reçu de la banque (PDF, scan, justificatif)</button><button class="btn" onclick="document.getElementById(\'rmMemCam\').click()">📷 Prendre en photo</button><button class="btn alt" onclick="document.getElementById(\'rmMemPick\').click()">🖼️ Choisir des images</button>'
+      + '<div class="rm-row"><button class="btn gold" onclick="go(\'recu\');RV&&RV.prefill({num:window.__espNum,tel:window.__espPhone})">🧾 Reçu de la banque (PDF, scan, justificatif)</button><button class="btn" onclick="document.getElementById(\'rmMemCam\').click()">📷 Prendre en photo</button><button class="btn alt" onclick="document.getElementById(\'rmMemPick\').click()">🖼️ Choisir des images</button>'
       + (window.RECAS_VAPID_PUBLIC_KEY ? '<button class="btn alt" onclick="RM.enablePush()">🔔 Activer les notifications</button>' : '') + '</div>'
       + '<input type="file" id="rmMemCam" accept="image/*" capture="environment" style="display:none" onchange="RM.memAdd(this)"/>'
       + '<input type="file" id="rmMemPick" accept="image/*" multiple style="display:none" onchange="RM.memAdd(this)"/>'
@@ -459,11 +459,19 @@
     });
   };
   function verifPane() {
-    return '<div class="card"><h4 style="margin:0 0 6px">🔳 Vérifier une carte d\'adhérent</h4><p class="muted" style="font-size:13px;margin:0 0 8px">Scannez le QR code de la carte, ou saisissez le numéro.</p>'
+    return '<div class="card"><h4 style="margin:0 0 6px">🔑 Code personnel d\'un adhérent</h4><p class="muted" style="font-size:13px;margin:0 0 8px">Code oublié ou compte bloqué : réinitialisez-le. L\'adhérent recréera son code avec son téléphone.</p><div class="rm-row"><input id="rmPinNum" placeholder="RECAS-2026-00001" style="flex:1;min-width:160px;padding:8px;border:1px solid var(--line);border-radius:8px"/><button class="btn sm warn" onclick="RM.resetPin()">Réinitialiser</button></div><div id="rmPinOut" class="rm-st"></div></div>'
+      + '<div class="card" style="margin-top:12px"><h4 style="margin:0 0 6px">🔳 Vérifier une carte d\'adhérent</h4><p class="muted" style="font-size:13px;margin:0 0 8px">Scannez le QR code de la carte, ou saisissez le numéro.</p>'
       + '<div class="rm-row"><button class="btn" onclick="RM.scanStart()">📷 Scanner un QR code</button><button class="btn alt" onclick="RM.scanStop()">Arrêter</button><input id="rmVerNum" placeholder="RECAS-2026-00001" style="padding:8px;border:1px solid var(--line);border-radius:8px"/><button class="btn alt" onclick="RM.verifManual()">Vérifier</button></div>'
       + '<video id="rmVid" playsinline muted style="display:none;width:100%;max-width:420px;margin-top:10px;border-radius:12px;background:#000"></video><canvas id="rmCv" style="display:none"></canvas><div id="rmVerOut" style="margin-top:10px"></div></div>';
   }
   var scan = { stream: null, raf: 0, last: '' };
+  RM.resetMember = function () { memList = { items: [], cursor: null, done: false, loading: false, sig: '' }; };
+  RM.resetPin = function () {
+    var n = (($('rmPinNum') || {}).value || '').trim().toUpperCase(), o = $('rmPinOut'); if (!n) return;
+    if (!confirm('Réinitialiser le code personnel de ' + n + ' ? L\'adhérent devra recréer son code avec son téléphone.')) return;
+    rpc('recas_reset_pin', { p_num: n }).then(function (ok) { if (o) { o.className = 'rm-st ' + (ok ? 'rm-ok' : 'rm-ko'); o.textContent = ok ? '✓ Code réinitialisé. L\'adhérent peut se reconnecter avec son téléphone.' : '⚠️ Adhérent introuvable.'; } })
+      .catch(function (e) { if (o) { o.className = 'rm-st rm-ko'; o.textContent = '⚠️ ' + errTxt(e); } });
+  };
   RM.verifManual = function () { var v = ($('rmVerNum') || {}).value; if (v) RM.showVerif(v); };
   RM.showVerif = function (num) {
     var out = $('rmVerOut'); if (out) out.innerHTML = '<p class="muted">Vérification…</p>';
