@@ -176,8 +176,21 @@
   }
   function typeFichier(f) { return /^video\//.test(f.type) || /\.(mp4|webm|mov|m4v|mkv|3gp)$/i.test(f.name) ? 'video' : /^image\//.test(f.type) ? 'image' : 'file'; }
 
+  /* Album automatique d'une réunion : tout ce qui y est ajouté apparaît tout de suite dans Médias (public) */
+  window.albumReunion = function (rid) {
+    var r = (window.state.reunions || []).find(function (x) { return x.id === rid; }); if (!r) return null;
+    var al = albums().find(function (x) { return x.reunionId === rid; });
+    if (!al) {
+      al = { id: 'alb' + Date.now(), reunionId: rid, titre: 'Réunion — ' + r.titre + (r.date ? ' (' + r.date + ')' : ''), desc: r.lieu ? 'Réunion du ' + r.date + ' · ' + r.lieu : 'Réunion du ' + (r.date || ''), date: Date.now(), items: [] };
+      albums().push(al); window.save();
+    }
+    return al;
+  };
+  function resolveAlb(id) { if (typeof id === 'string' && id.indexOf('reu:') === 0) { var al = window.albumReunion(id.slice(4)); return al ? al.id : ''; } return id; }
+
   /* Envoie une liste de fichiers dans un album (vidéos, fichiers, photos) */
   window.envoyerMedias = function (albumId, fileList, only) {
+    albumId = resolveAlb(albumId);
     var alb = album(albumId); if (!alb) { T('Choisissez d\'abord un album'); return Promise.resolve(); }
     var files = Array.prototype.slice.call(fileList || []);
     if (!files.length) return Promise.resolve();
@@ -285,8 +298,10 @@
   function majSelectAlbum() {
     var sel = $('mediaAlbum'); if (!sel) return;
     var cur = sel.value, als = albums();
-    var html = als.slice().reverse().map(function (a) { return '<option value="' + a.id + '">' + esc(a.titre) + '</option>'; }).join('') || '<option value="">(aucun album — créez-en un)</option>';
-    if (sel.getAttribute('data-sig') !== html) { sel.innerHTML = html; sel.setAttribute('data-sig', html); if (cur && als.some(function (a) { return a.id === cur; })) sel.value = cur; }
+    var reu = (window.state.reunions || []).filter(function (r) { return !als.some(function (a) { return a.reunionId === r.id; }); }).sort(function (x, y) { return (y.date || '').localeCompare(x.date || ''); }).slice(0, 50)
+      .map(function (r) { return '<option value="reu:' + r.id + '">🗓️ Réunion — ' + esc(r.titre) + (r.date ? ' (' + esc(r.date) + ')' : '') + '</option>'; }).join('');
+    var html = als.slice().reverse().map(function (a) { return '<option value="' + a.id + '">' + (a.reunionId ? '🗓️ ' : '') + esc(a.titre) + '</option>'; }).join('') + reu || '<option value="">(aucun album — créez-en un)</option>';
+    if (sel.getAttribute('data-sig') !== html) { sel.innerHTML = html; sel.setAttribute('data-sig', html); if (cur && (als.some(function (a) { return a.id === cur; }) || cur.indexOf('reu:') === 0)) sel.value = cur; }
   }
   window.creerAlbumRapide = function () {
     var t = (prompt('Nom du nouvel album :', 'Caméra ' + new Date().toLocaleDateString('fr-FR')) || '').trim(); if (!t) return;

@@ -2098,6 +2098,7 @@ function renderReunions(){
       +'<td>'+esc(r.lieu||'—')+'</td><td>'+esc(r.resp||'—')+'</td>'
       +'<td><span class="pill '+(couleur[r.statut]||'wait')+'">'+esc(r.statut)+'</span></td>'
       +'<td><button class="btn sm alt" onclick="voirReunion(\''+r.id+'\')" title="Voir">👁️</button> '
+      +'<button class="btn sm alt" onclick="voirReunion(\''+r.id+'\')" title="Photos et vidéos">📸</button> '
       +'<button class="btn sm alt" onclick="editReunion(\''+r.id+'\')">✏️</button> '
       +'<button class="btn sm warn" onclick="suppReunion(\''+r.id+'\')">🗑️</button></td></tr>';
   }).join('') || '<tr><td colspan="7" class="muted center">Aucune réunion</td></tr>')
@@ -2112,6 +2113,16 @@ function renderReunions(){
     if(cur) sel.value=cur;
   }
 }
+function reunionMedNb(id){
+  var al=(state.albums||[]).find(function(a){return a.reunionId===id;}), n=al?(al.items||[]).length:0;
+  return n?('✓ '+n+' photo(s)/vidéo(s) déjà publiée(s) dans Médias.'):'Aucune photo ni vidéo pour cette réunion.';
+}
+function reunionMedias(id,input){
+  var files=Array.prototype.slice.call(input.files||[]); input.value=''; if(!files.length) return;
+  if(typeof envoyerMedias!=='function'){ toast('⚠️ Module médias indisponible'); return; }
+  var m=document.getElementById('ruMedMsg'); if(m) m.textContent='Envoi de '+files.length+' fichier(s)…';
+  envoyerMedias('reu:'+id, files).then(function(){ var m2=document.getElementById('ruMedMsg'); if(m2) m2.textContent=reunionMedNb(id); journal('Médias ajoutés à la réunion'); });
+}
 function voirReunion(id){
   var r=(state.reunions||[]).find(function(x){return x.id===id;}); if(!r) return;
   var rap=(state.rapports||[]).filter(function(x){ return x.reunionId===id; });
@@ -2121,6 +2132,15 @@ function voirReunion(id){
     +'<div style="margin-top:4px"><strong>Statut :</strong> '+esc(r.statut)+'</div>'
     +(r.odj?'<hr class="s"/><strong>Ordre du jour</strong><div style="white-space:pre-wrap;font-size:14px;margin-top:4px">'+esc(r.odj)+'</div>':'')
     +(rap.length?'<hr class="s"/><strong>Compte rendu</strong><div style="white-space:pre-wrap;font-size:14px;margin-top:4px">'+esc(rap[0].texte)+'</div>':'<hr class="s"/><p class="muted">Aucun compte rendu enregistré.</p>')
+    +'<hr class="s"/><strong>📸 Photos &amp; vidéos de la réunion</strong>'
+    +'<p class="muted" style="font-size:12px;margin:4px 0 8px">Publiées automatiquement dans la page Médias du site (album « Réunion — '+esc(r.titre)+' »).</p>'
+    +'<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm" onclick="document.getElementById(\'ruCamP\').click()">📷 Prendre une photo</button>'
+    +'<button class="btn sm" onclick="document.getElementById(\'ruCamV\').click()">🎥 Filmer</button>'
+    +'<button class="btn sm alt" onclick="document.getElementById(\'ruPick\').click()">📁 Choisir des photos / vidéos</button></div>'
+    +'<input type="file" id="ruCamP" accept="image/*" capture="environment" style="display:none" onchange="reunionMedias(\''+id+'\',this)"/>'
+    +'<input type="file" id="ruCamV" accept="video/*" capture="environment" style="display:none" onchange="reunionMedias(\''+id+'\',this)"/>'
+    +'<input type="file" id="ruPick" accept="image/*,video/*" multiple style="display:none" onchange="reunionMedias(\''+id+'\',this)"/>'
+    +'<div id="ruMedMsg" class="muted" style="font-size:13px;margin-top:6px">'+reunionMedNb(id)+'</div>'
     +'<div class="row" style="margin-top:14px"><button class="btn alt" onclick="fermerModal()">Fermer</button> <button class="btn gold" onclick="fermerModal();reunionPDF(\''+id+'\')">📄 PDF</button></div>');
 }
 function editReunion(id){
