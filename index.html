@@ -562,12 +562,9 @@ hr.s{border:0;border-top:1px solid var(--line);margin:18px 0}
         <button data-adm="membres">👥 Membres</button>
         <button data-adm="cotis">💛 Cotisations</button>
         <button data-adm="ajour">✅ Membres à jour</button>
-        <button data-adm="rappels">🔔 Rappels</button>
-        <button data-adm="demandes">🕊️ Demandes</button>
         <button data-adm="reunions">🗓️ Réunions</button>
         <button data-adm="rapports">📝 Rapports</button>
         <button data-adm="presence">📋 Présences</button>
-        <button data-adm="compta">📒 Comptabilité</button>
         <button data-adm="caisse">🏦 Caisse & rapatriements</button>
         <button data-adm="annonces">📣 Annonces</button>
         <button data-adm="evt">📅 Événements</button>
@@ -656,24 +653,6 @@ hr.s{border:0;border-top:1px solid var(--line);margin:18px 0}
             <button class="btn" onclick="marquerAjour()" style="margin-top:10px">✓ Marquer comme à jour</button>
           </div>
         </div>
-        <div class="admin-pane" data-pane="rappels" style="display:none">
-          <div class="card">
-            <div class="row"><h4 style="margin:0">Rappels de cotisation</h4><span class="right muted" id="rapCount"></span></div>
-            <p class="muted" style="font-size:12px">Membres en retard. Pour chacun : un message prêt à envoyer par WhatsApp, SMS ou e-mail.</p>
-            <div class="form-row" style="margin-top:8px">
-              <div><label>Message de rappel (personnalisable)</label><textarea id="rapMsg" rows="3">Bonjour {prenom}, votre cotisation annuelle RECAS ({num}) n'est pas encore à jour. Merci de la régler dès que possible pour rester couvert. Solidairement, le bureau RECAS.</textarea></div>
-            </div>
-            <p class="muted" style="font-size:11px">Variables : {prenom} {nom} {num} {ville}</p>
-            <div id="rappelsList" style="margin-top:12px"></div>
-          </div>
-        </div>
-        <div class="admin-pane" data-pane="demandes" style="display:none">
-          <div class="card">
-            <div class="row"><h4 style="margin:0">Demandes de rapatriement</h4><span class="right muted" id="demCount"></span></div>
-            <p class="muted" style="font-size:12px">Signalements reçus depuis le site. Traitez-les et convertissez-les en dossier de rapatriement.</p>
-            <div id="demandesList" style="margin-top:10px"></div>
-          </div>
-        </div>
         <div class="admin-pane" data-pane="reunions" style="display:none">
           <div class="card">
             <h4>Nouvelle réunion</h4>
@@ -732,14 +711,6 @@ hr.s{border:0;border-top:1px solid var(--line);margin:18px 0}
             <button class="btn" onclick="nouvelleSeance()" style="margin-top:10px">Ouvrir une séance</button>
             <hr class="s"/>
             <div id="seancesList"></div>
-          </div>
-        </div>
-        <div class="admin-pane" data-pane="compta" style="display:none">
-          <div class="card">
-            <div class="row"><h4 style="margin:0">Bilan comptable</h4>
-              <span class="right"><select id="comptaAnnee" onchange="infShown.crap=INF_BATCH;renderCompta()" style="width:auto"></select></span></div>
-            <div id="comptaBody" style="margin-top:12px"></div>
-            <button class="btn gold" onclick="bilanPDF()" style="margin-top:12px">📄 Générer le bilan PDF</button>
           </div>
         </div>
         <div class="admin-pane" data-pane="caisse" style="display:none">
@@ -1901,38 +1872,6 @@ function renderJournal(){
 })();
 
 /* ==================== 1. RAPPELS DE COTISATION ==================== */
-function msgRappel(m){
-  var t = (val('rapMsg') || "Bonjour {prenom}, votre cotisation RECAS ({num}) n'est pas à jour.");
-  return t.replace(/\{prenom\}/g, m.prenom||'')
-          .replace(/\{nom\}/g, m.nom||'')
-          .replace(/\{num\}/g, m.num||'')
-          .replace(/\{ville\}/g, m.ville||'');
-}
-function renderRappels(){
-  var el = document.getElementById('rappelsList'); if(!el) return;
-  var retard = (state.membres||[]).filter(function(m){ return !(typeof aJour==='function' && aJour(m.num)); });
-  retard.sort(function(a,b){ return ((a.nom||'')+' '+(a.prenom||'')).localeCompare((b.nom||'')+' '+(b.prenom||''),'fr',{sensitivity:'base'}); });
-  var cnt = document.getElementById('rapCount'); if(cnt) cnt.textContent = retard.length + ' membre(s) en retard';
-  var page = infList('rap2', retard);
-  el.innerHTML = (page.map(function(m){
-    var msg = encodeURIComponent(msgRappel(m));
-    var tel = (m.tel||'').replace(/[^\d+]/g,'');
-    var wa  = tel ? '<a class="btn sm" style="text-decoration:none" href="https://wa.me/'+tel.replace(/^\+/,'')+'?text='+msg+'" target="_blank" rel="noopener">💬 WhatsApp</a>' : '';
-    var sms = tel ? '<a class="btn sm alt" style="text-decoration:none" href="sms:'+tel+'?body='+msg+'">✉️ SMS</a>' : '';
-    var cp  = '<button class="btn sm alt" onclick="copierRappel(\''+m.num+'\')">📋 Copier</button>';
-    return '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;background:#fff">'
-      +'<div><strong>'+esc(((m.prenom||'')+' '+(m.nom||'')).trim())+'</strong> <span class="muted" style="font-size:12px">'+esc(m.num)+'</span>'
-      +'<div class="muted" style="font-size:12px">'+esc(m.tel||'pas de téléphone')+(m.ville?' · '+esc(m.ville):'')+'</div></div>'
-      +'<div style="display:flex;gap:6px;flex-wrap:wrap">'+wa+sms+cp+'</div></div>';
-  }).join('') || '<p class="muted center">🎉 Tous les membres sont à jour !</p>')
-   + infMore('rap2', retard.length, false);
-}
-function copierRappel(num){
-  var m=(state.membres||[]).find(function(x){return x.num===num;}); if(!m) return;
-  var txt = msgRappel(m);
-  if(navigator.clipboard){ navigator.clipboard.writeText(txt).then(function(){ toast('📋 Message copié'); }); }
-  else { prompt('Copiez ce message :', txt); }
-}
 
 /* ==================== 2. SIGNALEMENT DE DÉCÈS (public) ==================== */
 function envoyerSignalement(){
@@ -1947,24 +1886,6 @@ function envoyerSignalement(){
   modal('<h3>🕊️ Signalement transmis</h3><p>Le bureau de RECAS a bien reçu votre message et vous contactera dans les plus brefs délais au <strong>'+esc(tel)+'</strong>.</p><p class="muted" style="font-size:13px">Nos condoléances les plus sincères. Vous n\'êtes pas seul.</p><button class="btn" onclick="fermerModal()">Fermer</button>');
   }).catch(function(e){ toast('⚠️ Signalement non envoyé : '+((e&&e.message)||'erreur')); });
 }
-function renderDemandes(){
-  var el=document.getElementById('demandesList'); if(!el) return;
-  var list=(state.demandes||[]).slice().reverse();
-  var cnt=document.getElementById('demCount'); if(cnt){ var nv=list.filter(function(d){return d.statut==='Nouvelle';}).length; cnt.textContent = nv?(nv+' nouvelle(s)'):'à jour'; }
-  var page=infList('dem', list);
-  el.innerHTML = (page.map(function(d){
-    return '<div style="padding:12px;border:1px solid var(--line);border-left:4px solid '+(d.statut==='Nouvelle'?'var(--rouge)':'var(--vert)')+';border-radius:10px;margin-bottom:8px;background:#fff">'
-      +'<div class="row"><strong>'+esc(d.defunt)+'</strong> <span class="right pill '+(d.statut==='Nouvelle'?'late':'ok')+'">'+esc(d.statut)+'</span></div>'
-      +'<div class="muted" style="font-size:12px;margin:4px 0">'+fmtDate(d.date)+(d.num?' · '+esc(d.num):'')+(d.pays?' · vers '+esc(d.pays):'')+'</div>'
-      +'<div style="font-size:13px">Déclaré par <strong>'+esc(d.declarant)+'</strong>'+(d.lien?' ('+esc(d.lien)+')':'')+' — 📞 <a href="tel:'+esc(d.tel)+'">'+esc(d.tel)+'</a></div>'
-      +(d.info?'<div class="muted" style="font-size:13px;margin-top:6px">'+esc(d.info)+'</div>':'')
-      +'<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">'
-      +(d.statut==='Nouvelle'?'<button class="btn sm" onclick="traiterDemande(\''+d.id+'\')">✓ Marquer traitée</button>':'')
-      +'<button class="btn sm warn" onclick="suppDemande(\''+d.id+'\')">🗑️</button></div></div>';
-  }).join('') || '<p class="muted center">Aucune demande.</p>') + infMore('dem', list.length, false);
-}
-function traiterDemande(id){ var d=(state.demandes||[]).find(function(x){return x.id===id;}); if(!d)return; d.statut='Traitée'; journal('Demande de rapatriement traitée : '+d.defunt); save(); renderAll(); }
-function suppDemande(id){ if(!confirm('Supprimer cette demande ?'))return; state.demandes=(state.demandes||[]).filter(function(x){return x.id!==id;}); save(); renderAll(); }
 
 /* ==================== 3. ESPACE MEMBRE (public) ==================== */
 function ouvrirEspace(){
@@ -2128,117 +2049,13 @@ function feuillePresencePDF(sid){
 }
 
 /* ==================== 6. COMPTABILITÉ ==================== */
-function comptaAnnees(){
-  var y = {};
-  (state.rapatriements||[]).forEach(function(r){ if(r.date) y[new Date(r.date).getFullYear()] = 1; });
-  y[new Date().getFullYear()] = 1;
-  return Object.keys(y).sort(function(a,b){ return b-a; });
-}
-function renderCompta(){
-  var sel=document.getElementById('comptaAnnee'), body=document.getElementById('comptaBody');
-  if(!sel||!body) return;
-  var annees = comptaAnnees();
-  if(sel.options.length !== annees.length){
-    var cur = sel.value;
-    sel.innerHTML = annees.map(function(a){ return '<option value="'+a+'">'+a+'</option>'; }).join('');
-    if(cur && annees.indexOf(cur)>=0) sel.value = cur;
-  }
-  var an = +(sel.value || annees[0]);
-  var cot = window.RDB ? RDB.cotAn(an) : [];
-  var rap = (state.rapatriements||[]).filter(function(r){ return r.date && new Date(r.date).getFullYear()===an; });
-  var recettes = cot.reduce(function(s,c){ return s + (+c.montant||0); }, 0);
-  var depenses = rap.reduce(function(s,r){ return s + (+r.cout||0); }, 0);
-  var solde = recettes - depenses;
-  // par moyen de paiement
-  var parMoyen = {};
-  cot.forEach(function(c){ var k=c.moyen||'Autre'; parMoyen[k]=(parMoyen[k]||0)+(+c.montant||0); });
-  body.innerHTML =
-    '<div class="grid c3" style="gap:12px">'
-    +'<div class="stat"><div class="n" style="color:var(--vert)">'+eur(recettes)+'</div><div class="l">Recettes (cotisations)</div></div>'
-    +'<div class="stat"><div class="n" style="color:var(--rouge)">'+eur(depenses)+'</div><div class="l">Dépenses (rapatriements)</div></div>'
-    +'<div class="stat"><div class="n" style="color:'+(solde>=0?'var(--bleu)':'var(--rouge)')+'">'+eur(solde)+'</div><div class="l">Solde de l\'exercice</div></div>'
-    +'</div>'
-    +'<hr class="s"/><h4 style="margin:0 0 8px">Détail des recettes par moyen de paiement</h4>'
-    +'<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Moyen</th><th>Montant</th><th>Part</th></tr></thead><tbody>'
-    + (Object.keys(parMoyen).length ? Object.keys(parMoyen).map(function(k){
-        var pct = recettes ? Math.round(parMoyen[k]/recettes*100) : 0;
-        return '<tr><td>'+esc(k)+'</td><td><strong>'+eur(parMoyen[k])+'</strong></td><td>'+pct+' %</td></tr>';
-      }).join('') : '<tr><td colspan="3" class="muted center">Aucune recette</td></tr>')
-    +'</tbody></table></div>'
-    +'<hr class="s"/><h4 style="margin:0 0 8px">Rapatriements financés ('+rap.length+')</h4>'
-    +(rap.length ? '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Date</th><th>Nom</th><th>Destination</th><th>Coût</th></tr></thead><tbody>'
-      + infList('crap',rap).map(function(r){ return '<tr><td>'+fmtDate(r.date)+'</td><td>'+esc(r.nom||'—')+'</td><td>'+esc(r.pays||'—')+'</td><td><strong>'+eur(r.cout||0)+'</strong></td></tr>'; }).join('')
-      + infMore('crap',rap.length,true,4)
-      +'</tbody></table></div>' : '<p class="muted">Aucun rapatriement cette année.</p>')
-    +'<p class="muted" style="font-size:12px;margin-top:10px">'+cot.length+' cotisation(s) confirmée(s) sur l\'exercice '+an+'.</p>';
-}
-function bilanPDF(){
-  var sel=document.getElementById('comptaAnnee'); var an=+(sel && sel.value) || new Date().getFullYear();
-  chargerJsPDF(function(){
-    try{
-      var jsPDF=window.jspdf.jsPDF; var doc=new jsPDF({unit:'mm',format:'a4'});
-      var bleu=[21,54,107], orange=[232,130,30], vert=[27,122,57];
-      var cot = window.RDB ? RDB.cotAn(an) : [];
-      var rap=(state.rapatriements||[]).filter(function(r){ return r.date && new Date(r.date).getFullYear()===an; });
-      var recettes=cot.reduce(function(s,c){return s+(+c.montant||0);},0);
-      var depenses=rap.reduce(function(s,r){return s+(+r.cout||0);},0);
-      var solde=recettes-depenses;
-      doc.setFillColor(bleu[0],bleu[1],bleu[2]); doc.rect(0,0,210,30,'F');
-      try{ doc.addImage(RECAS_LOGO_PDF,'PNG',176,3,24,24); }catch(e){}
-      doc.setTextColor(255,255,255); doc.setFont('helvetica','bold'); doc.setFontSize(18); doc.text('RECAS',16,15);
-      doc.setFont('helvetica','normal'); doc.setFontSize(8); doc.text('Bilan financier de l\'exercice '+an,16,22);
-      doc.setFillColor(orange[0],orange[1],orange[2]); doc.rect(0,30,210,1.5,'F');
-      doc.setTextColor(bleu[0],bleu[1],bleu[2]); doc.setFont('helvetica','bold'); doc.setFontSize(15);
-      doc.text('BILAN FINANCIER '+an,105,46,{align:'center'});
-      var y=64;
-      function ligne(lab,val,couleur,gras){
-        doc.setTextColor(60,60,60); doc.setFont('helvetica', gras?'bold':'normal'); doc.setFontSize(11);
-        doc.text(lab,20,y);
-        if(couleur) doc.setTextColor(couleur[0],couleur[1],couleur[2]);
-        doc.setFont('helvetica','bold'); doc.text(String(val)+' EUR',180,y,{align:'right'});
-        doc.setDrawColor(225,220,205); doc.line(20,y+2.5,190,y+2.5);
-        y+=11;
-      }
-      doc.setFont('helvetica','bold'); doc.setFontSize(12); doc.setTextColor(bleu[0],bleu[1],bleu[2]);
-      doc.text('RECETTES',20,y); y+=9;
-      ligne('Cotisations confirmees ('+cot.length+')', recettes, vert);
-      y+=6;
-      doc.setFont('helvetica','bold'); doc.setFontSize(12); doc.setTextColor(bleu[0],bleu[1],bleu[2]);
-      doc.text('DEPENSES',20,y); y+=9;
-      ligne('Rapatriements finances ('+rap.length+')', depenses, [207,46,46]);
-      y+=10;
-      doc.setFillColor(244,240,230); doc.roundedRect(18,y-7,174,14,2,2,'F');
-      ligne('SOLDE DE L\'EXERCICE', solde, solde>=0?vert:[207,46,46], true);
-      y+=10;
-      if(rap.length){
-        doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(bleu[0],bleu[1],bleu[2]);
-        doc.text('Detail des rapatriements',20,y); y+=8;
-        doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.setTextColor(60,60,60);
-        rap.forEach(function(r){
-          if(y>265){ doc.addPage(); y=24; }
-          doc.text(new Date(r.date).toLocaleDateString('fr-FR')+'  ·  '+(r.nom||'—')+'  ·  '+(r.pays||'—'),20,y);
-          doc.text((+r.cout||0)+' EUR',180,y,{align:'right'});
-          y+=6.5;
-        });
-      }
-      doc.setDrawColor(vert[0],vert[1],vert[2]); doc.setLineWidth(0.6); doc.line(16,275,194,275);
-      doc.setFontSize(8); doc.setTextColor(120,120,120);
-      doc.text('Document genere le '+new Date().toLocaleDateString('fr-FR')+' · RECAS, Province de Tolede',105,281,{align:'center'});
-      doc.save('Bilan-RECAS-'+an+'.pdf');
-      toast('📄 Bilan généré');
-    }catch(e){ toast('⚠️ Erreur : '+e.message); }
-  });
-}
 
 /* Brancher tous les nouveaux rendus */
 (function hookNouveaux(){
   var orig = window.renderAdmin;
   window.renderAdmin = function(){
     var r = orig ? orig.apply(this, arguments) : undefined;
-    try{ renderRappels(); }catch(e){}
-    try{ renderDemandes(); }catch(e){}
     try{ renderPresences(); }catch(e){}
-    try{ renderCompta(); }catch(e){}
     return r;
   };
 })();

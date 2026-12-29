@@ -2,7 +2,7 @@
    N'intercepte QUE les fichiers du site (jamais Firebase/Google).
    Scripts et pages : réseau d'abord (toujours la dernière version), cache si hors-ligne.
    Images/icônes : cache d'abord. */
-const CACHE = 'recas-v14';
+const CACHE = 'recas-v15';
 const ASSETS = ['./', './index.html', './supabase-config.js', './recas-scale.js', './recas-media.js', './recas-modern.js', './recas-docs.js', './recas-recu.js', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

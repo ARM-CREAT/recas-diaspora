@@ -373,24 +373,6 @@
     }).join('') || empty(L, 'Aucun membre à jour', 6)) + RDB.more('ajour', true, 6);
   };
 
-  /* --- rappels : membres en retard --- */
-  window.renderRappels = function () {
-    var el = document.getElementById('rappelsList'); if (!el) return;
-    var L = RDB.list('rap2', { kind: 'mem', filter: 'late', search: '' });
-    var cnt = document.getElementById('rapCount'); var j = RDB.kpiJour();
-    if (cnt) cnt.textContent = (j == null ? '…' : Math.max(0, (stats.membres || 0) - j).toLocaleString('fr-FR')) + ' membre(s) en retard';
-    el.innerHTML = (L.items.map(function (m) {
-      var msg = encodeURIComponent(window.msgRappel(m)), tel = (m.tel || '').replace(/[^\d+]/g, '');
-      var wa = tel ? '<a class="btn sm" style="text-decoration:none" href="https://wa.me/' + tel.replace(/^\+/, '') + '?text=' + msg + '" target="_blank" rel="noopener">💬 WhatsApp</a>' : '';
-      var sms = tel ? '<a class="btn sm alt" style="text-decoration:none" href="sms:' + tel + '?body=' + msg + '">✉️ SMS</a>' : '';
-      var cp = '<button class="btn sm alt" onclick="copierRappel(\'' + m.num + '\')">📋 Copier</button>';
-      return '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;background:#fff">'
-        + '<div><strong>' + esc(nomComplet(m)) + '</strong> <span class="muted" style="font-size:12px">' + esc(m.num) + '</span>'
-        + '<div class="muted" style="font-size:12px">' + esc(m.tel || 'pas de téléphone') + (m.ville ? ' · ' + esc(m.ville) : '') + '</div></div>'
-        + '<div style="display:flex;gap:6px;flex-wrap:wrap">' + wa + sms + cp + '</div></div>';
-    }).join('') || '<p class="muted center">' + (L.loading ? 'Chargement…' : '🎉 Tous les membres sont à jour !') + '</p>') + RDB.more('rap2', false);
-  };
-
   /* --- inscription publique --- */
   var busyAdh = false;
   window.soumettreAdhesion = function () {
@@ -483,7 +465,7 @@
     RDB.editMembre(num, { tel: (val('edTel') || '').trim(), ville: (val('edVille') || '').trim(), pays: (val('edPays') || '').trim() })
       .then(function () { J('Adhérent modifié : ' + num); window.fermerModal(); T('✓ Adhérent modifié'); }).catch(fail);
   };
-  ['carteAdherentPDF', 'attestationPDF', 'copierRappel'].forEach(function (n) {
+  ['carteAdherentPDF', 'attestationPDF'].forEach(function (n) {
     var o = window[n]; if (typeof o !== 'function') return;
     window[n] = function (num) { var a = arguments, self = this; RDB.need(num).then(function () { o.apply(self, a); }); };
   });
@@ -599,20 +581,6 @@
       var arr = Object.keys(p).filter(function (k) { return p[k] > 0; }).map(function (k) { return { l: k, v: p[k] }; }).sort(function (a, b) { return b.v - a.v; }).slice(0, 7);
       elP.innerHTML = window.svgPie(arr, 140);
     }
-  };
-
-  /* --- comptabilité --- */
-  RDB.cotAn = function (an) {
-    var c = (stats.compta || {})[String(an)] || { n: 0, total: 0, moyen: {} };
-    var entries = Object.keys(c.moyen || {}).map(function (k) { return { moyen: k, montant: c.moyen[k] }; });
-    return { length: c.n || 0, reduce: function (f, init) { return entries.reduce(f, init); }, forEach: function (f) { entries.forEach(f); } };
-  };
-  window.comptaAnnees = function () {
-    var y = {};
-    Object.keys(stats.compta || {}).forEach(function (k) { y[k] = 1; });
-    (state.rapatriements || []).forEach(function (r) { if (r.date) y[new Date(r.date).getFullYear()] = 1; });
-    y[new Date().getFullYear()] = 1;
-    return Object.keys(y).sort(function (a, b) { return b - a; });
   };
 
   /* --- présences : on ajoute les présents par numéro (pas de liste géante) --- */
