@@ -177,7 +177,7 @@
     + '.rm-q img{width:96px;height:128px;object-fit:cover;border-radius:8px;border:1px solid var(--line);cursor:zoom-in;background:#eee}.rm-q .f{flex:1;min-width:200px}.rm-q label{font-size:12px;color:var(--muted);display:block;margin-top:6px}'
     + '.rm-q input,.rm-q select{width:100%;padding:7px;border:1px solid var(--line);border-radius:8px}.rm-st{font-size:12px;margin-top:6px;color:var(--muted)}.rm-ok{color:var(--vert,#1b7a39);font-weight:700}.rm-ko{color:var(--rouge,#cf2e2e);font-weight:700}'
     + '.rm-bar{height:6px;background:var(--line);border-radius:6px;overflow:hidden;margin-top:6px}.rm-bar>div{height:100%;width:0;background:var(--vert,#1b7a39);transition:width .2s}');
-  var MOYEN_OPTS = ['', 'Bizum', 'Virement', 'Espèces', 'Western Union', 'Orange Money', 'Wave', 'MoneyGram', 'Ria', 'PayPal', 'Carte', 'Autre'];
+  var MOYEN_OPTS = ['', 'Virement bancaire', 'Dépôt bancaire', 'Bizum', 'Virement', 'Espèces', 'Western Union', 'Orange Money', 'Wave', 'MoneyGram', 'Ria', 'PayPal', 'Carte', 'Autre'];
   function moyenSelect(cls, val) {
     var v = val || '', has = MOYEN_OPTS.indexOf(v) >= 0, o = MOYEN_OPTS.slice(); if (v && !has) o.push(v);
     return '<select class="' + cls + '">' + o.map(function (m) { return '<option' + (m === v ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join('') + '</select>';
@@ -209,7 +209,7 @@
     var keep = b.querySelector('.rm-queue');
     var h = '<div class="card rm-card"><h4 style="margin:0 0 6px">🧾 Envoyer mon reçu de cotisation</h4>'
       + '<p class="muted" style="font-size:13px;margin:0 0 8px">Photographiez votre reçu ou la preuve de paiement (virement, Bizum, mandat…). Le bureau le vérifie et active votre cotisation. Vous pouvez en envoyer autant que nécessaire.</p>'
-      + '<div class="rm-row"><button class="btn" onclick="document.getElementById(\'rmMemCam\').click()">📷 Prendre en photo</button><button class="btn alt" onclick="document.getElementById(\'rmMemPick\').click()">🖼️ Choisir des images</button>'
+      + '<div class="rm-row"><button class="btn gold" onclick="go(\'recu\');RV&&RV.prefill({num:window.__espNum,tel:window.__espTel})">🧾 Reçu de la banque (PDF, scan, justificatif)</button><button class="btn" onclick="document.getElementById(\'rmMemCam\').click()">📷 Prendre en photo</button><button class="btn alt" onclick="document.getElementById(\'rmMemPick\').click()">🖼️ Choisir des images</button>'
       + (window.RECAS_VAPID_PUBLIC_KEY ? '<button class="btn alt" onclick="RM.enablePush()">🔔 Activer les notifications</button>' : '') + '</div>'
       + '<input type="file" id="rmMemCam" accept="image/*" capture="environment" style="display:none" onchange="RM.memAdd(this)"/>'
       + '<input type="file" id="rmMemPick" accept="image/*" multiple style="display:none" onchange="RM.memAdd(this)"/>'
@@ -301,7 +301,7 @@
       + '<input type="file" id="rmAdmCam" accept="image/*" capture="environment" style="display:none" onchange="RM.admAdd(this)"/><input type="file" id="rmAdmPick" accept="image/*" multiple style="display:none" onchange="RM.admAdd(this)"/>'
       + '<div id="rmAdmQ"></div></div>'
       + '<div class="card rm-card"><div class="rm-row"><h4 style="margin:0">Reçus</h4><select id="rmFil" onchange="RM.recusFilter()"><option>En attente</option><option>Validé</option><option>Rejeté</option><option value="">Tous</option></select>'
-      + '<input type="search" id="rmSrch" placeholder="🔎 nom ou n° RECAS" oninput="RM.recusFilter()" style="flex:1;min-width:160px;padding:8px;border:1px solid var(--line);border-radius:8px"/></div>'
+      + '<input type="search" id="rmSrch" placeholder="🔎 nom, n° RECAS ou réf. RC-…" oninput="RM.recusFilter()" style="flex:1;min-width:160px;padding:8px;border:1px solid var(--line);border-radius:8px"/></div>'
       + '<div id="rmRecus"></div></div>';
   }
 
@@ -351,8 +351,12 @@
     if (nums.length && window.RDB) RDB.need(nums).then(function () { recusNames(); });
     el.innerHTML = (R.items.map(function (r) {
       var pend = r.statut === 'En attente', cls = r.statut === 'Validé' ? 'ok' : r.statut === 'Rejeté' ? 'late' : 'wait';
-      return '<div class="rc" data-id="' + esc(r.id) + '"><img data-path="' + esc(r.path) + '" alt="Reçu" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="/><div class="f">'
-        + '<div class="rm-row"><strong class="rc-name">' + esc(r.nom || 'Adhérent à identifier') + '</strong><span class="pill ' + cls + '">' + esc(r.statut) + '</span><span class="muted" style="font-size:12px">' + window.fmtDate(r.date) + (r.source === 'membre' ? ' · envoyé par l\'adhérent' : '') + '</span></div>'
+      var isPdf = r.mime === 'application/pdf' || /\.pdf$/i.test(r.path || '');
+      var thumb = isPdf ? '<a class="rc-pdf" href="#" data-path="' + esc(r.path) + '" title="Ouvrir le PDF">📕<br>PDF<br><small>ouvrir</small></a>' : '<img data-path="' + esc(r.path) + '" alt="Reçu" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="/>';
+      var decl = (r.nomDecl || r.prenomDecl || r.telDecl || r.refPaiement || r.ref) ? '<div class="muted" style="font-size:12px;margin-top:4px">Réf. <strong>' + esc(r.ref) + '</strong>' + (r.nomDecl || r.prenomDecl ? ' · déclaré : ' + esc((r.prenomDecl + ' ' + r.nomDecl).trim()) : '') + (r.telDecl ? ' · ☎ ' + esc(r.telDecl) : '') + (r.refPaiement ? ' · libellé : ' + esc(r.refPaiement) : '') + '</div>' : '';
+      var alerte = r.alerte ? '<div class="rm-ko" style="font-size:12px;margin-top:4px">⚠️ ' + esc(r.alerte) + '</div>' : '';
+      return '<div class="rc" data-id="' + esc(r.id) + '">' + thumb + '<div class="f">'
+        + '<div class="rm-row"><strong class="rc-name">' + esc(r.nom || 'Adhérent à identifier') + '</strong><span class="pill ' + cls + '">' + esc(r.statut) + '</span><span class="muted" style="font-size:12px">' + window.fmtDate(r.date) + (r.source === 'membre' ? ' · envoyé par l\'adhérent' : '') + '</span></div>' + decl + alerte
         + (pend ? '<div class="g"><div><label>N° adhérent</label><input class="rc-num" value="' + esc(r.num) + '" placeholder="RECAS-2026-00001" oninput="RM.recusNum(this)"/></div>'
           + '<div><label>Montant (€)</label><input class="rc-mont" type="number" step="0.01" min="0" value="' + (r.montant != null ? esc(r.montant) : '') + '"/></div>'
           + '<div><label>Moyen</label>' + moyenSelect('rc-moy', r.moyen) + '</div></div>'
@@ -363,7 +367,7 @@
         + '<div class="rm-st" data-msg></div></div></div>';
     }).join('') || '<p class="muted" style="margin-top:10px">' + (R.loading ? 'Chargement…' : (R.err || 'Aucun reçu.')) + '</p>')
       + (R.done ? '' : '<div class="rm-sent" style="text-align:center;padding:12px"><span class="inf-spin"></span></div>');
-    recusNames(); watchImgs(); watchSentinel();
+    recusNames(); watchImgs(); bindPdf(); watchSentinel();
   }
   function recusNames() {
     document.querySelectorAll('#rmRecus .rc').forEach(function (c) {
@@ -382,6 +386,12 @@
         RM.signedUrl(p).then(function (u) { im.src = u; im.onclick = function () { RM.zoom(u); }; }).catch(function () { im.alt = 'image indisponible'; }); });
     }, { rootMargin: '200px' });
     document.querySelectorAll('#rmRecus img[data-path]').forEach(function (im) { if (!im.dataset.w) { im.dataset.w = 1; obs.observe(im); } });
+  }
+  function bindPdf() {
+    document.querySelectorAll('#rmRecus .rc-pdf').forEach(function (a) {
+      if (a.dataset.b) return; a.dataset.b = 1;
+      a.onclick = function (ev) { ev.preventDefault(); var w = window.open('', '_blank'); RM.signedUrl(a.dataset.path).then(function (u) { if (w) w.location = u; else location.href = u; }).catch(function () { if (w) w.close(); T('⚠️ PDF indisponible'); }); };
+    });
   }
   function watchSentinel() {
     var s = document.querySelector('#rmRecus .rm-sent'); if (!s || !('IntersectionObserver' in window)) return;

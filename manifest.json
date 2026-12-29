@@ -47,6 +47,17 @@
   ],
   "shortcuts": [
     {
+      "name": "Envoyer mon reçu",
+      "short_name": "Mon reçu",
+      "url": "./?go=recu",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
       "name": "Mon espace — envoyer un reçu",
       "short_name": "Mon espace",
       "url": "./?go=espace",

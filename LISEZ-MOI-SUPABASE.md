@@ -103,3 +103,10 @@ Les données restées dans un appareil (ancienne version) : **Paramètres → Im
 **PDF partout** : un bouton « 📄 PDF » apparaît au-dessus de chaque tableau/liste (adhérents, cotisations, réunions, rapports, caisse, annonces, événements, bureau, journal, reçus, documents, espace membre, listes publiques…). Adhérents et cotisations : toute la base (jusqu'à 20 000 lignes).
 
 **Admin → 📁 Documents** (archive privée, visible seulement par l'administrateur) : importer des fichiers (tous types, 50 Mo max), **📠 Scanner** (plusieurs pages → un PDF), **🎥 Caméra** (photo et vidéo, enregistrées directement), catégories, recherche, ouvrir/télécharger/partager/renommer/supprimer.
+
+## v11 — Envoi du reçu de la banque
+
+- Nouvelle page publique **« 🧾 Envoyer mon reçu »** : le membre saisit n° d'inscription, nom, prénom, téléphone, montant, date, référence du virement, puis joint le justificatif (photo, **scanner multi-pages → PDF**, ou PDF de la banque).
+- Après l'envoi, il reçoit une référence **RC-XXXXXXXX** et peut télécharger son **justificatif d'envoi en PDF**. Il peut suivre l'état avec la référence + son téléphone.
+- Côté admin (onglet Reçus) : infos déclarées, miniatures PDF, alerte si le nom déclaré diffère du dossier, recherche par référence RC-.
+- **À faire : relancer `supabase/01-INSTALLER-TOUT.sql` dans Supabase → SQL Editor** (nouvelle migration 20261229000000_recas_recu_banque.sql), puis actualiser le site 2 fois.
