@@ -264,7 +264,7 @@
   RM.memAddFiles = function (files) {
     var b = ensureMemberBox(); var root = b && b.querySelector('.rm-queue'); if (!root) { window.__pendingShared = files; return; }
     files.filter(function (f) { return /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic)$/i.test(f.name); }).forEach(function (f) {
-      queueRow(root, f, { needAmount: false, submit: function (p) { return rpc('recas_submit_recu', { p_num: window.__espNum, p_tel: window.__espTel || '', p: p }); }, after: function () { memberLoadList(true); } });
+      queueRow(root, f, { needAmount: false, submit: function (p) { return rpc('recas_submit_recu', { p_num: window.__espNum, p_tel: window.__espTel || '', p: p }).then(function (r) { if (!r || r.ok === false) throw new Error((r && r.error) || 'Envoi refusé'); return r; }); }, after: function () { memberLoadList(true); } });
     });
   };
 

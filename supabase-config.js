@@ -8,7 +8,7 @@
    🔒 Ne mettez JAMAIS ici la clé « secret » ou « service_role ».
       La clé publishable/anon est faite pour être publique : la sécurité
       est assurée par les règles (RLS) du fichier SQL.
-   ⚠️ Script classique, pas de « import ». Chargé APRÈS supabase.min.js.
+   ⚠️ Script classique, pas de « import ». Chargé APRÈS vendor/supabase-2.120.0.js.
    ============================================================ */
 var SUPABASE_URL = "https://xrkhuabllwoaxadndxdk.supabase.co";   // ← remplacer par l'URL du projet
 var SUPABASE_KEY = "sb_publishable_vzidSJuZTMBPS9u9reajow_TNMeWUhK";                                      // ← remplacer par la clé publishable / anon
@@ -77,6 +77,16 @@ var RECAS_MAX_VIDEO_MB = 50;            // plan gratuit Supabase : 50 Mo max par
   }
   sb.auth.onAuthStateChange(function (ev, s) { setTimeout(function () { onSession(s, ev); }, 0); });
 
+  /* mot de passe trop court : rappel dans l'administration (le mot de passe lui-même n'est jamais gardé) */
+  function alerteMdp(on) {
+    var d = document.getElementById('adminDash'), b = document.getElementById('mdpFaible');
+    if (!on) { if (b) b.remove(); return; }
+    if (!d || b) return;
+    b = document.createElement('div'); b.id = 'mdpFaible'; b.className = 'card'; b.style.cssText = 'border-left:5px solid #cf2e2e;margin-bottom:16px';
+    b.innerHTML = '<strong>🔐 Mot de passe administrateur trop faible</strong><p class="muted" style="margin:4px 0 8px;font-size:13px">Il protège les données de tous les adhérents. Choisissez-en un de 12 caractères ou plus.</p><button class="btn sm warn" type="button">Changer maintenant</button>';
+    b.querySelector('button').onclick = function () { var t = document.querySelector('.admin-side [data-adm="param"]'); if (t) t.click(); var i = document.getElementById('pPass1'); if (i) { i.scrollIntoView({ block: 'center' }); i.focus(); } };
+    d.insertBefore(b, d.firstChild);
+  }
   window.loginAdmin = function () {
     var u = (window.val('admUser') || '').trim() || 'admin1', p = window.val('admPass') || '';   // un seul mot de passe : l'identifiant est fixe (admin1)
     var err = document.getElementById('admErr');
@@ -89,7 +99,7 @@ var RECAS_MAX_VIDEO_MB = 50;            // plan gratuit Supabase : 50 Mo max par
       }
       if (err) err.style.display = 'none';
       onSession(r.data.session, 'SIGNED_IN');
-      window.showDash();
+      window.showDash(); alerteMdp(p.length < 12);
     });
   };
   window.logoutAdmin = function () {
@@ -100,15 +110,14 @@ var RECAS_MAX_VIDEO_MB = 50;            // plan gratuit Supabase : 50 Mo max par
     });
   };
   window.changerIdentifiants = function () {
-    var u = window.val('pUser'), p1 = window.val('pPass1'), p2 = window.val('pPass2');
-    if (!u) { window.toast('⚠️ L\'identifiant ne peut pas être vide'); return; }
-    if (p1 || p2) { if (p1 !== p2 || !p1) { window.toast('⚠️ Les mots de passe ne correspondent pas'); return; } if (p1.length < 8) { window.toast('⚠️ Mot de passe : 8 caractères minimum'); return; } }
+    var p1 = window.val('pPass1'), p2 = window.val('pPass2');   // l'identifiant est fixe : seul le mot de passe change
+    if (p1 || p2) { if (p1 !== p2 || !p1) { window.toast('⚠️ Les mots de passe ne correspondent pas'); return; } if (p1.length < 12) { window.toast('⚠️ Mot de passe : 12 caractères minimum'); return; } }
     var upd = {}; if (p1) upd.password = p1;
-    if (emailOf(u) !== (session && session.user.email)) upd.email = emailOf(u);
     if (!Object.keys(upd).length) { window.toast('Aucun changement'); return; }
     sb.auth.updateUser(upd).then(function (r) {
       if (r.error) { window.toast('⚠️ ' + r.error.message); return; }
-      window.toast('🔐 Identifiants mis à jour' + (upd.email ? ' (confirmez le nouvel e-mail si Supabase l\'exige)' : ''));
+      window.toast('🔐 Mot de passe modifié'); alerteMdp(false);
+      try { sb.auth.signOut({ scope: 'others' }); } catch (e) { }   // déconnecte les autres appareils
       document.getElementById('pPass1').value = ''; document.getElementById('pPass2').value = '';
     });
   };

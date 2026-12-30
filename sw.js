@@ -1,9 +1,11 @@
-/* RECAS — service worker (v11).
-   N'intercepte QUE les fichiers du site (jamais Firebase/Google).
+/* RECAS — service worker (v20).
+   N'intercepte QUE les fichiers du site (jamais Supabase/Google).
    Scripts et pages : réseau d'abord (toujours la dernière version), cache si hors-ligne.
    Images/icônes : cache d'abord. */
-const CACHE = 'recas-v19';
-const ASSETS = ['./', './index.html', './supabase-config.js', './recas-scale.js', './recas-media.js', './recas-modern.js', './recas-docs.js', './recas-recu.js', './manifest.json', './icon-192.png', './icon-512.png'];
+const CACHE = 'recas-v20';
+const ASSETS = ['./', './index.html', './css/style.css', './img/logo.png', './supabase-config.js', './vendor/supabase-2.120.0.js',
+  './js/app.js', './js/recas-scale.js', './js/recas-media.js', './js/recas-recu.js', './js/recas-docs.js', './js/recas-modern.js',
+  './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(
@@ -15,7 +17,7 @@ self.addEventListener('install', e => {
 });
 
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== 'recas-share').map(k => caches.delete(k)))));
   self.clients.claim();
 });
 
@@ -56,8 +58,8 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== location.origin) return;   // laisse passer Firebase, gstatic, googleapis…
-  const reseauDabord = req.mode === 'navigate' || /\.(js|json|html)$/.test(url.pathname);
+  if (url.origin !== location.origin) return;   // laisse passer Supabase, Google, YouTube…
+  const reseauDabord = req.mode === 'navigate' || (/\.(js|css|json|html)$/.test(url.pathname) && !url.pathname.includes('/vendor/'));
   if (reseauDabord) {
     e.respondWith(
       fetch(req).then(res => {
@@ -67,5 +69,8 @@ self.addEventListener('fetch', e => {
     );
     return;
   }
-  e.respondWith(caches.match(req).then(r => r || fetch(req).catch(() => r)));
+  e.respondWith(caches.match(req).then(r => r || fetch(req).then(res => {
+    if (res && res.ok && url.pathname.includes('/vendor/')) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {}); }
+    return res;
+  })));
 });

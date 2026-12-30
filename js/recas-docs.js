@@ -28,7 +28,11 @@
   RD.ready = function () {
     return new Promise(function (res, rej) {
       if (window.jspdf && window.jspdf.jsPDF) return res(window.jspdf.jsPDF);
-      var s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+      if (!window.RECAS_LOGO_PDF && !window.__logoTry) {
+        window.__logoTry = 1; var g = document.createElement('script'); g.src = 'js/recas-logo-pdf.js';
+        g.onload = g.onerror = function () { RD.ready().then(res, rej); }; document.head.appendChild(g); return;
+      }
+      var s = document.createElement('script'); s.src = 'vendor/jspdf-2.5.1.min.js';
       s.onload = function () { (window.jspdf && window.jspdf.jsPDF) ? res(window.jspdf.jsPDF) : rej(new Error('Générateur PDF indisponible')); };
       s.onerror = function () { rej(new Error('Générateur PDF indisponible (vérifiez la connexion)')); };
       document.head.appendChild(s);

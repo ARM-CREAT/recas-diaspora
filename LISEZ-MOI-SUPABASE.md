@@ -18,7 +18,7 @@ Le site reste un simple dossier de fichiers (GitHub → Vercel), comme avant.
 3. Retour dans **SQL Editor** → coller `supabase/02-devenir-admin.sql` → **Run**. Résultat : *OK : admin1@recas.app est administrateur*.
 4. (Recommandé) **Authentication → Sign In / Providers** → désactiver **Allow new users to sign up** : personne d'autre ne pourra créer de compte.
 
-Sur le site, on se connecte avec l'identifiant `admin1` (le site ajoute `@recas.app`) et ce mot de passe. L'ancien « recas123 » n'existe plus.
+Sur le site, on se connecte avec l'identifiant `admin1` (le site ajoute `@recas.app`) et ce mot de passe.
 
 ## 4. Relier le site à Supabase (2 valeurs)
 1. **Project Settings → API Keys** (ou bouton **Connect**) : copier
@@ -88,7 +88,7 @@ Les données restées dans un appareil (ancienne version) : **Paramètres → Im
 - La lecture automatique (OCR) se charge depuis internet à la première utilisation et peut se tromper : le bureau **vérifie toujours** avant de valider.
 - Images de reçus : 3 Mo max (compressées automatiquement), stockées dans un bucket **privé** (visibles seulement par l'admin).
 - Un visiteur peut déposer des fichiers dans `incoming/` : l'admin peut les supprimer (🗑️), et chaque adhérent est limité à 30 reçus en attente.
-- Pensez à remplacer le mot de passe `recas123` par un mot de passe fort (Supabase → Authentication → Users).
+- Utilisez un mot de passe administrateur fort (12 caractères ou plus) et ne l'écrivez jamais dans ce dépôt, qui est public (Supabase → Authentication → Users).
 
 ---
 
@@ -119,3 +119,22 @@ Les données restées dans un appareil (ancienne version) : **Paramètres → Im
 - L'espace se ferme tout seul après 5 min d'inactivité, quand on quitte la page ou après 2 min d'onglet masqué ; bouton « Me déconnecter ». Rien n'est mémorisé sur l'appareil.
 - Code oublié : admin → « 🔳 Vérifier une carte » → « Code personnel d'un adhérent » → Réinitialiser.
 - **À faire : relancer `supabase/01-INSTALLER-TOUT.sql`** dans Supabase → SQL Editor (nouvelle migration 20261229000100_recas_espace_prive.sql).
+
+## v20 — Sécurité et structure (30 décembre 2026)
+
+- **À faire : relancer `supabase/01-INSTALLER-TOUT.sql`** (nouvelle migration `20261230000000_recas_securite.sql`), puis **changer le mot de passe administrateur** (Admin → Paramètres).
+- Fichiers techniques (`supabase/`, `*.md`) : exclus du site public par `.vercelignore`. En-têtes de sécurité : `vercel.json`.
+
+| Dossier / fichier | Contenu |
+|---|---|
+| `index.html` | Structure des pages seulement |
+| `css/style.css` | Styles |
+| `js/app.js` | Cœur du site : pages, formulaires, administration |
+| `js/recas-scale.js` | Membres, cotisations, Mon espace, présences |
+| `js/recas-media.js` | Médias, caméra, vidéos d'annonces |
+| `js/recas-recu.js` | Envoyer mon reçu |
+| `js/recas-docs.js` | PDF, formulaire de décès, documents |
+| `js/recas-modern.js` | Scanner, QR, thème, recherche, notifications |
+| `vendor/` | Bibliothèques (Supabase, jsPDF, QR) hébergées sur le site |
+| `supabase-config.js` | Adresse et clé publique Supabase — **ne pas écraser** |
+| `supabase/` | SQL : une migration par évolution + installateur complet |

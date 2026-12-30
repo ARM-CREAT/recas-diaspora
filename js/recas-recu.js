@@ -160,6 +160,7 @@
       pr.firstChild.style.width = '88%'; msg('Enregistrement…');
       return rpc('recas_submit_recu', { p_num: num, p_tel: tel, p: { path: path, mime: fb.mime, montant: mont, moyen: info.moyen, dateRecu: info.dateRecu, ocr: (S.ocr || '').slice(0, 3900), nom: nom, prenom: pre, refPaiement: info.refPaiement } });
     }).then(function (r) {
+      if (!r || r.ok === false) throw new Error((r && r.error) || 'Envoi refusé');
       pr.firstChild.style.width = '100%';
       var rec = { ref: r.ref, date: r.date || Date.now(), num: num, nom: nom, prenom: pre, tel: tel, montant: mont, dateRecu: info.dateRecu, moyen: info.moyen, refPaiement: info.refPaiement, mime: fb.mime, pages: fb.pages, taille: fb.blob.size, nomFichier: fb.name };
       S.last = { rec: rec, thumb: thumb }; var h = lsGet(); h.unshift(rec); lsPut(h); hist(); done(rec, thumb);
