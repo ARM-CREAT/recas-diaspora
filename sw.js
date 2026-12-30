@@ -1,8 +1,8 @@
-/* RECAS — service worker (v20).
+/* RECAS — service worker (v21).
    N'intercepte QUE les fichiers du site (jamais Supabase/Google).
    Scripts et pages : réseau d'abord (toujours la dernière version), cache si hors-ligne.
    Images/icônes : cache d'abord. */
-const CACHE = 'recas-v20';
+const CACHE = 'recas-v21';
 const ASSETS = ['./', './index.html', './css/style.css', './img/logo.png', './supabase-config.js', './vendor/supabase-2.120.0.js',
   './js/app.js', './js/recas-scale.js', './js/recas-media.js', './js/recas-recu.js', './js/recas-docs.js', './js/recas-modern.js',
   './manifest.json', './icon-192.png', './icon-512.png'];

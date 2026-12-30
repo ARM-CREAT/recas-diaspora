@@ -161,21 +161,47 @@ function renderTransparence(){
     :'<tr><td colspan="4" class="muted center">Aucun rapatriement enregistré</td></tr>')+infMore('rap',rapL.length,true,4);
 }
 
+/* Met à jour une liste SANS recréer ce qui n'a pas changé : une vidéo en cours de lecture n'est jamais coupée.
+   Les éléments identiques restent en place ; seuls les nouveaux, modifiés ou supprimés sont touchés. */
+function poser(el, html){
+  if(!el || (el.__html===html && el.__ok && el.childNodes.length)) return;
+  const t=document.createElement('template'); t.innerHTML=html;
+  fusionner(el, t.content); el.__html=html; el.__ok=true;
+}
+function fusionner(el, src){
+  const neufs=[...src.childNodes].filter(n=>n.nodeType!==3||n.data.trim()), vieux=[...el.childNodes];
+  const cle=n=>n.nodeType===1?n.outerHTML:n.data, dispo=new Map();
+  neufs.forEach(n=>{ n.__src=cle(n); });
+  vieux.forEach(o=>{ if(o.__src!=null){ if(!dispo.has(o.__src)) dispo.set(o.__src,[]); dispo.get(o.__src).push(o); } });
+  const garde=neufs.map(n=>{ const l=dispo.get(n.__src); return l&&l.length?l.shift():null; }), pris=new Set(garde.filter(Boolean));
+  // même bloc mais contenu complété (album qui s'allonge) : on fusionne l'intérieur s'il contient un média
+  neufs.forEach((n,i)=>{ if(garde[i]||n.nodeType!==1||!n.children.length) return;
+    const m=n.querySelector('video,audio,iframe'); if(!m) return; const u=m.getAttribute('src');
+    const o=vieux.find(x=>!pris.has(x)&&x.nodeType===1&&x.tagName===n.tagName&&[...x.querySelectorAll('video,audio,iframe')].some(y=>y.getAttribute('src')===u));
+    if(o){ pris.add(o); [...n.attributes].forEach(a=>o.setAttribute(a.name,a.value)); const s=n.__src; fusionner(o,n); o.__src=s; garde[i]=o; } });
+  vieux.forEach(o=>{ if(!pris.has(o)) o.remove(); });
+  let c=el.firstChild;
+  neufs.forEach((n,i)=>{ const g=garde[i]; if(g&&g===c){ c=c.nextSibling; return; }
+    if(g) el.insertBefore(g,c); else { marquer(n); el.insertBefore(n,c); } });
+}
+function marquer(n){ [...n.childNodes].forEach(k=>{ k.__src=k.nodeType===1?k.outerHTML:k.data; if(k.nodeType===1&&k.querySelector('video,audio,iframe')) marquer(k); }); }
+/* une seule vidéo à la fois : lancer un lecteur met les autres en pause (lecture plus fluide) */
+document.addEventListener('play',function(e){ document.querySelectorAll('video,audio').forEach(function(m){ if(m!==e.target&&!m.paused&&!m.muted&&!m.srcObject) m.pause(); }); },true);
 function vidHtml(v,t){ try{ return (v&&window.mediaEmbed)?'<div style="margin-top:12px">'+mediaEmbed(Object.assign({titre:t||''},v))+'</div>':''; }catch(e){ return ''; } }
 function renderAnnonces(){
   const annL=[...state.annonces].sort((a,b)=>b.date-a.date);
-  document.getElementById('annonces-list').innerHTML=(annL.length?infList('ann',annL).map(a=>`
+  poser(document.getElementById('annonces-list'),(annL.length?infList('ann',annL).map(a=>`
     <div class="card hover"><span class="tag ${a.type==='Hommage'?'t':a.type==='Urgent'?'r':a.type==='Convocation'?'j':'v'}">${esc(a.type)}</span>
     <h4 style="margin-top:8px">${esc(a.titre)}</h4><div class="meta">${fmtDate(a.date)}</div><div>${nl2br(a.txt||'')}</div>${vidHtml(a.video,a.titre)}</div>`).join('')
-    :'<p class="muted">Aucune annonce publiée.</p>')+infMore('ann',annL.length,false);
+    :'<p class="muted">Aucune annonce publiée.</p>')+infMore('ann',annL.length,false));
 }
 function renderEvt(){
   const list=[...state.evt].sort((a,b)=>new Date(a.date||0)-new Date(b.date||0));
-  document.getElementById('evt-list').innerHTML=(list.length?infList('evt',list).map(e=>{
+  poser(document.getElementById('evt-list'),(list.length?infList('evt',list).map(e=>{
     const past=e.date&&new Date(e.date)<new Date();
     return `<div class="card hover" ${past?'style="opacity:.7"':''}><span class="tag ${past?'r':'j'}">${past?'Passé':esc(e.type||'Événement')}</span>
     <h4 style="margin-top:8px">${esc(e.titre)}</h4><div class="meta">🕒 ${fmtDT(e.date)}${e.lieu?' · 📍 '+esc(e.lieu):''}</div><div>${nl2br(e.txt||'')}</div>${vidHtml(e.video,e.titre)}</div>`;
-  }).join(''):'<p class="muted">Aucun événement programmé.</p>')+infMore('evt',list.length,false);
+  }).join(''):'<p class="muted">Aucun événement programmé.</p>')+infMore('evt',list.length,false));
 }
 function renderContact(){
   document.getElementById('ct-adr').textContent=state.cfg.adresse;
@@ -228,10 +254,10 @@ function renderMedias(){
     if(r.type==='youtube' && ytId(r.url)) inner='<div class="ratio"><iframe src="https://www.youtube.com/embed/'+ytId(r.url)+'" title="Radio Diaspora" frameborder="0" allow="autoplay;encrypted-media;picture-in-picture" allowfullscreen loading="lazy"></iframe></div>';
     else if(r.type==='stream' && r.url) inner='<audio controls preload="none" style="width:100%" src="'+esc(r.url)+'"></audio>';
     else inner='<p class="muted">📴 Radio Diaspora est actuellement hors antenne. Revenez bientôt !</p>';
-    rc.innerHTML='<div class="h-section" style="margin-top:0"><h3>📻 '+esc(r.titre||'Radio Diaspora')+'</h3><span class="sub">En direct</span></div>'+inner;
+    poser(rc,'<div class="h-section" style="margin-top:0"><h3>📻 '+esc(r.titre||'Radio Diaspora')+'</h3><span class="sub">En direct</span></div>'+inner);
   }
   var gl=document.getElementById('galerie-list');
-  if(gl){
+  if(gl && !window.RECAS_MEDIAS){   // la galerie complète est dans js/recas-media.js
     var albums=state.albums||[];
     if(!albums.length){ gl.innerHTML='<p class="muted">Aucun album pour le moment.</p>'; return; }
     var albL=albums.slice().reverse();

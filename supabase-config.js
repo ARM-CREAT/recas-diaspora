@@ -70,6 +70,7 @@ var RECAS_MAX_VIDEO_MB = 50;            // plan gratuit Supabase : 50 Mo max par
       if (now) window.state.auth.user = idOf(s.user.email);
     }
     if (now !== was || ev === 'INITIAL_SESSION') {
+      brut = {};
       adminListeners.forEach(function (f) { try { f(now); } catch (e) { console.warn(e); } });
       try { var pa = document.getElementById('page-admin'); if (now && pa && pa.classList.contains('active') && typeof window.showDash === 'function') window.showDash(); } catch (e) { }
       pull();
@@ -138,8 +139,12 @@ var RECAS_MAX_VIDEO_MB = 50;            // plan gratuit Supabase : 50 Mo max par
     }
     return o;
   }
+  var brut = {};   // dernier contenu reçu : si rien n'a changé, on ne redessine pas la page (sinon les vidéos s'arrêtent)
   function applyRow(scope, row) {
     if (!row || !row.data || typeof row.data !== 'object') return;
+    var sig = JSON.stringify(row.data);
+    if (boot && brut[scope] === sig && sig !== '{}') { base[scope] = Math.max(base[scope], +new Date(row.updated_at) || 0); return true; }
+    brut[scope] = sig;
     var has = false; for (var k in row.data) { has = true; break; }
     var ts = +new Date(row.updated_at) || 0;
     if (ts) base[scope] = Math.max(base[scope], ts);
@@ -170,7 +175,7 @@ var RECAS_MAX_VIDEO_MB = 50;            // plan gratuit Supabase : 50 Mo max par
     return sb.rpc('recas_save_state', { p_scope: scope, p_data: JSON.parse(cur), p_writer: clientId, p_base: base[scope] }).then(function (r) {
       if (r.error) { window.RECAS_SB_STATUS = 'error:' + r.error.message; notify('⚠️ Envoi échoué : ' + r.error.message); return; }
       window.RECAS_SB_STATUS = 'ok';
-      last[scope] = cur;
+      last[scope] = cur; brut[scope] = '';
       base[scope] = Math.max(base[scope], r.data.ts || 0);
       if (scope === 'private' && r.data.data) {                // récupère les messages arrivés entre-temps
         var merged = r.data.data;
