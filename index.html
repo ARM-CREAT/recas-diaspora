@@ -751,6 +751,7 @@ hr.s{border:0;border-top:1px solid var(--line);margin:18px 0}
               <div><label>Type</label><select id="anType"><option>Annonce</option><option>Hommage</option><option>Convocation</option><option>Urgent</option></select></div>
             </div>
             <div><label>Texte</label><textarea id="anTxt"></textarea></div>
+            <div id="vidSlot_an"></div>
             <button class="btn" onclick="publierAnnonce()" style="margin-top:10px">Publier</button>
             <hr class="s"/><h4>Annonces publiées</h4><div id="aAnList"></div>
           </div>
@@ -768,6 +769,7 @@ hr.s{border:0;border-top:1px solid var(--line);margin:18px 0}
               <div><label>Type</label><select id="eType"><option>Assemblée générale</option><option>Réunion</option><option>Rencontre</option><option>Autre</option></select></div>
             </div>
             <div><label>Description</label><textarea id="eTxt"></textarea></div>
+            <div id="vidSlot_ev"></div>
             <button class="btn" onclick="publierEvt()" style="margin-top:10px">Publier</button>
             <hr class="s"/><h4>Événements</h4><div id="aEvtList"></div>
           </div>
@@ -1074,11 +1076,12 @@ function renderTransparence(){
     :'<tr><td colspan="4" class="muted center">Aucun rapatriement enregistré</td></tr>')+infMore('rap',rapL.length,true,4);
 }
 
+function vidHtml(v,t){ try{ return (v&&window.mediaEmbed)?'<div style="margin-top:12px">'+mediaEmbed(Object.assign({titre:t||''},v))+'</div>':''; }catch(e){ return ''; } }
 function renderAnnonces(){
   const annL=[...state.annonces].sort((a,b)=>b.date-a.date);
   document.getElementById('annonces-list').innerHTML=(annL.length?infList('ann',annL).map(a=>`
     <div class="card hover"><span class="tag ${a.type==='Hommage'?'t':a.type==='Urgent'?'r':a.type==='Convocation'?'j':'v'}">${esc(a.type)}</span>
-    <h4 style="margin-top:8px">${esc(a.titre)}</h4><div class="meta">${fmtDate(a.date)}</div><div>${nl2br(a.txt||'')}</div></div>`).join('')
+    <h4 style="margin-top:8px">${esc(a.titre)}</h4><div class="meta">${fmtDate(a.date)}</div><div>${nl2br(a.txt||'')}</div>${vidHtml(a.video,a.titre)}</div>`).join('')
     :'<p class="muted">Aucune annonce publiée.</p>')+infMore('ann',annL.length,false);
 }
 function renderEvt(){
@@ -1086,7 +1089,7 @@ function renderEvt(){
   document.getElementById('evt-list').innerHTML=(list.length?infList('evt',list).map(e=>{
     const past=e.date&&new Date(e.date)<new Date();
     return `<div class="card hover" ${past?'style="opacity:.7"':''}><span class="tag ${past?'r':'j'}">${past?'Passé':esc(e.type||'Événement')}</span>
-    <h4 style="margin-top:8px">${esc(e.titre)}</h4><div class="meta">🕒 ${fmtDT(e.date)}${e.lieu?' · 📍 '+esc(e.lieu):''}</div><div>${nl2br(e.txt||'')}</div></div>`;
+    <h4 style="margin-top:8px">${esc(e.titre)}</h4><div class="meta">🕒 ${fmtDT(e.date)}${e.lieu?' · 📍 '+esc(e.lieu):''}</div><div>${nl2br(e.txt||'')}</div>${vidHtml(e.video,e.titre)}</div>`;
   }).join(''):'<p class="muted">Aucun événement programmé.</p>')+infMore('evt',list.length,false);
 }
 function renderContact(){
@@ -1531,11 +1534,11 @@ function renderAdmin(){
   // annonces
   document.getElementById('aAnList').innerHTML=(infList('aann',state.annonces).map(a=>`
     <div style="padding:10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px"><span class="tag v">${esc(a.type)}</span> <strong>${esc(a.titre)}</strong>
-    <div class="muted" style="font-size:12px">${fmtDate(a.date)}</div><button class="btn sm warn" onclick="suppAnnonce('${a.id}')" style="margin-top:6px">🗑️</button></div>`).join('')||'<p class="muted">Aucune annonce.</p>')+infMore('aann',state.annonces.length,false);
+    <div class="muted" style="font-size:12px">${fmtDate(a.date)}${a.video?' · 🎬 vidéo':''}</div><button class="btn sm warn" onclick="suppAnnonce('${a.id}')" style="margin-top:6px">🗑️</button></div>`).join('')||'<p class="muted">Aucune annonce.</p>')+infMore('aann',state.annonces.length,false);
   // evt
   document.getElementById('aEvtList').innerHTML=(infList('aevt',state.evt).map(e=>`
     <div style="padding:10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px"><span class="tag j">${esc(e.type||'')}</span> <strong>${esc(e.titre)}</strong>
-    <div class="muted" style="font-size:12px">${fmtDT(e.date)} · ${esc(e.lieu||'')}</div><button class="btn sm warn" onclick="suppEvt('${e.id}')" style="margin-top:6px">🗑️</button></div>`).join('')||'<p class="muted">Aucun événement.</p>')+infMore('aevt',state.evt.length,false);
+    <div class="muted" style="font-size:12px">${fmtDT(e.date)} · ${esc(e.lieu||'')}${e.video?' · 🎬 vidéo':''}</div><button class="btn sm warn" onclick="suppEvt('${e.id}')" style="margin-top:6px">🗑️</button></div>`).join('')||'<p class="muted">Aucun événement.</p>')+infMore('aevt',state.evt.length,false);
   // bureau
   document.getElementById('aBureauList').innerHTML=infList('abur',state.bureau).map(m=>`
     <div style="display:flex;gap:10px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px">
@@ -1671,17 +1674,21 @@ function saveAppel(){ state.cfg.appel={actif:document.getElementById('appelActif
 function publierAnnonce(){
   const a={id:'an'+Date.now(),date:Date.now(),titre:val('anTitre'),type:val('anType'),txt:val('anTxt')};
   if(!a.titre||!a.txt){ toast('⚠️ Titre et texte requis'); return; }
-  state.annonces.push(a); save(); toast('✓ Annonce publiée');
+  if(window.vidOccupe&&vidOccupe('an')){ toast('⏳ Envoi de la vidéo en cours… patientez'); return; }
+  const va=window.vidPrendre&&vidPrendre('an'); if(va) a.video=va;
+  state.annonces.push(a); if(window.vidReinit) vidReinit('an'); save(); toast('✓ Annonce publiée');
   ['anTitre','anTxt'].forEach(k=>document.getElementById(k).value=''); renderAll();
 }
-function suppAnnonce(id){ if(!confirm('Supprimer ?'))return; state.annonces=state.annonces.filter(a=>a.id!==id); save(); renderAll(); }
+function suppAnnonce(id){ if(!confirm('Supprimer ?'))return; const o=state.annonces.find(a=>a.id===id); if(o&&o.video&&window.vidSupprimerFichier) vidSupprimerFichier(o.video); state.annonces=state.annonces.filter(a=>a.id!==id); save(); renderAll(); }
 function publierEvt(){
   const e={id:'e'+Date.now(),titre:val('eTitre'),date:val('eDate'),lieu:val('eLieu'),type:val('eType'),txt:val('eTxt')};
   if(!e.titre){ toast('⚠️ Titre requis'); return; }
-  state.evt.push(e); save(); toast('✓ Événement publié');
+  if(window.vidOccupe&&vidOccupe('ev')){ toast('⏳ Envoi de la vidéo en cours… patientez'); return; }
+  const ve=window.vidPrendre&&vidPrendre('ev'); if(ve) e.video=ve;
+  state.evt.push(e); if(window.vidReinit) vidReinit('ev'); save(); toast('✓ Événement publié');
   ['eTitre','eDate','eLieu','eTxt'].forEach(k=>document.getElementById(k).value=''); renderAll();
 }
-function suppEvt(id){ if(!confirm('Supprimer ?'))return; state.evt=state.evt.filter(e=>e.id!==id); save(); renderAll(); }
+function suppEvt(id){ if(!confirm('Supprimer ?'))return; const o=state.evt.find(e=>e.id===id); if(o&&o.video&&window.vidSupprimerFichier) vidSupprimerFichier(o.video); state.evt=state.evt.filter(e=>e.id!==id); save(); renderAll(); }
 let editBu=null;
 function ajouterMembreBureau(){
   const m={id:editBu||('b'+Date.now()),nom:val('mNom'),fonc:val('mFonc'),tel:val('mTel'),lieu:val('mLieu')};

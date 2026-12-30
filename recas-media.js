@@ -462,6 +462,121 @@
   window.addEventListener('pagehide', function () { window.camStop(); });
   document.addEventListener('visibilitychange', function () { if (document.hidden && CAM.stream && !(CAM.rec && CAM.rec.state === 'recording')) window.camStop(); });
 
+
+  /* ============================================================
+     5) VIDÉO D'UNE ANNONCE / D'UN ÉVÉNEMENT
+        lien (YouTube, TikTok, Facebook, Instagram, X, Vimeo, MP4)
+        • fichier choisi • caméra du téléphone • enregistrement direct
+        → apparaît automatiquement dans la page publique
+     ============================================================ */
+  var VP = {};   // état par formulaire : { item, busy, rec... }
+  function vpBox(k) { return $('vp_' + k); }
+  function vpPreview(k) {
+    var v = VP[k], pv = $('vpPv_' + k); if (!pv) return;
+    if (!v || !v.item) { pv.innerHTML = ''; return; }
+    pv.innerHTML = '<div style="max-width:420px;margin-top:8px">' + window.mediaEmbed(Object.assign({ titre: 'Aperçu' }, v.item)) + '</div>'
+      + '<button type="button" class="btn sm warn" style="margin-top:6px" onclick="vidRetirer(\'' + k + '\')">✖ Retirer la vidéo</button>';
+  }
+  window.vidMonter = function (k) {
+    var el = $('vidSlot_' + k); if (!el || el.dataset.ok) return; el.dataset.ok = '1'; VP[k] = VP[k] || { item: null, busy: false };
+    el.innerHTML = '<div id="vp_' + k + '" style="margin-top:12px;padding:12px;border:1px dashed var(--line);border-radius:12px">'
+      + '<label style="font-weight:700">🎬 Vidéo (facultatif)</label>'
+      + '<div class="muted" style="font-size:12px;margin:2px 0 8px">Elle s\'affichera automatiquement dans l\'espace public avec l\'annonce.</div>'
+      + '<div class="row" style="gap:8px"><button type="button" class="btn sm" onclick="vidFilmer(\'' + k + '\')">🎥 Filmer ici</button>'
+      + '<button type="button" class="btn sm alt" onclick="$id(\'vpCam_' + k + '\').click()">📱 Caméra du téléphone</button>'
+      + '<button type="button" class="btn sm alt" onclick="$id(\'vpFile_' + k + '\').click()">📁 Choisir une vidéo</button></div>'
+      + '<input type="file" id="vpCam_' + k + '" accept="video/*" capture="environment" style="display:none" onchange="vidFichier(\'' + k + '\',this)"/>'
+      + '<input type="file" id="vpFile_' + k + '" accept="video/*" style="display:none" onchange="vidFichier(\'' + k + '\',this)"/>'
+      + '<div style="margin-top:8px"><input type="url" id="vpLien_' + k + '" placeholder="… ou collez un lien YouTube, TikTok, Facebook, Instagram, X, Vimeo" oninput="vidLien(\'' + k + '\')" autocomplete="off" style="width:100%"/>'
+      + '<div id="vpDet_' + k + '" style="font-size:12px;margin-top:2px"></div></div>'
+      + '<div id="vpUp_' + k + '"></div><div id="vpPv_' + k + '"></div></div>';
+  };
+  window.$id = window.$id || function (i) { return document.getElementById(i); };
+  window.vidLien = function (k) {
+    var el = $('vpLien_' + k), det = $('vpDet_' + k), v = VP[k]; if (!el || !v) return;
+    if (v.item && v.item.path) return;                    // une vidéo envoyée est déjà là
+    var t = el.value.trim(); if (!t) { v.item = null; det.textContent = ''; vpPreview(k); return; }
+    var p = parseLien(t);
+    if (!p || p.type === 'link' || p.type === 'audio') { v.item = null; det.textContent = '⚠️ Lien vidéo non reconnu'; det.style.color = '#cf2e2e'; vpPreview(k); return; }
+    p.id = uid('vl'); v.item = p; det.textContent = '✓ ' + (NOMS[p.type] || p.type) + ' détecté'; det.style.color = 'var(--vert)'; vpPreview(k);
+  };
+  window.vidRetirer = function (k) {
+    var v = VP[k]; if (!v) return;
+    if (v.item && v.item.path) window.vidSupprimerFichier(v.item);
+    v.item = null; var l = $('vpLien_' + k); if (l) l.value = ''; var d = $('vpDet_' + k); if (d) d.textContent = ''; vpPreview(k);
+  };
+  window.vidSupprimerFichier = function (it) {
+    if (!it || !it.path || !window.RECAS_SB_URL || !window.RECAS_isAdmin || !window.RECAS_isAdmin()) return;
+    try { fetch(window.RECAS_SB_URL + '/storage/v1/object/' + BUCKET + '/' + it.path.split('/').map(encodeURIComponent).join('/'), { method: 'DELETE', headers: { apikey: window.RECAS_SB_KEY, Authorization: 'Bearer ' + window.RECAS_token() } }); } catch (e) { }
+  };
+  window.vidOccupe = function (k) { return !!(VP[k] && VP[k].busy); };
+  window.vidPrendre = function (k) { var v = VP[k]; return v && v.item ? v.item : null; };
+  window.vidReinit = function (k) { var v = VP[k]; if (v) v.item = null; var l = $('vpLien_' + k); if (l) l.value = ''; var d = $('vpDet_' + k); if (d) d.textContent = ''; vpPreview(k); var u = $('vpUp_' + k); if (u) u.innerHTML = ''; };
+
+  function vidEnvoyer(k, file) {
+    var v = VP[k]; if (!v) return;
+    if (!/^video\//.test(file.type) && !/\.(mp4|webm|mov|m4v|3gp|mkv)$/i.test(file.name)) { T('⚠️ Ce fichier n\'est pas une vidéo'); return; }
+    if (file.size > MAX_VIDEO) { T('⚠️ Vidéo trop lourde (' + taille(file.size) + ') : maximum ' + taille(MAX_VIDEO) + '. Publiez-la sur YouTube et collez le lien.'); return; }
+    if (v.item && v.item.path) window.vidSupprimerFichier(v.item);
+    var box = $('vpUp_' + k), row = document.createElement('div'); row.className = 'up-row';
+    row.innerHTML = '<div>' + esc(file.name || 'vidéo') + ' (' + taille(file.size) + ')</div><div class="up-bar"><div>0%</div></div>'; box.innerHTML = ''; box.appendChild(row);
+    var bar = row.querySelector('.up-bar>div'), prog = { set: function (p) { bar.style.width = p + '%'; bar.textContent = Math.round(p) + '%'; } };
+    var ct = /^video\//.test(file.type) ? file.type.split(';')[0] : 'video/mp4', ext = /webm/.test(ct) ? 'webm' : /quicktime|mov/.test(ct) ? 'mov' : 'mp4';
+    var path = 'annonces/' + k + '/' + uid('v') + '.' + ext;
+    v.busy = true; v.item = null; vpPreview(k);
+    return putFile(path, file, ct, prog).then(function (url) {
+      v.item = { id: uid('vf'), type: 'video', url: url, path: path, mime: ct, size: file.size, titre: '' };
+      bar.style.width = '100%'; bar.style.background = 'var(--vert,#1b7a39)'; bar.textContent = '✓ Vidéo prête';
+      var l = $('vpLien_' + k); if (l) l.value = ''; var d = $('vpDet_' + k); if (d) d.textContent = '';
+      vpPreview(k);
+    }).catch(function (e) { bar.style.background = '#cf2e2e'; bar.textContent = 'Échec'; T('⚠️ ' + erreurUp(e)); })
+      .then(function () { v.busy = false; });
+  }
+  window.vidFichier = function (k, input) { var f = input.files && input.files[0]; input.value = ''; if (f) vidEnvoyer(k, f); };
+
+  /* enregistrement direct (webcam / caméra du téléphone) */
+  window.vidFilmer = function (k) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) { T('⚠️ Enregistrement direct indisponible ici : utilisez « Caméra du téléphone ».'); return; }
+    if (window.camStop) window.camStop();
+    var facing = 'environment', stream = null, rec = null, chunks = [], size = 0, t0 = 0, timer = null, mime = '';
+    var ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.82);display:flex;align-items:center;justify-content:center;padding:12px';
+    ov.innerHTML = '<div style="background:#fff;border-radius:14px;padding:14px;max-width:560px;width:100%"><div class="cam-wrap"><video id="vfV" autoplay playsinline muted></video><div class="cam-rec" id="vfRec" style="display:none">● <span id="vfT">00:00</span></div></div>'
+      + '<div id="vfMsg" class="muted" style="font-size:13px;margin:8px 0;text-align:center">Ouverture de la caméra…</div>'
+      + '<div class="cam-btns"><button type="button" class="btn alt" id="vfSw">🔄</button><button type="button" class="btn gold" id="vfGo">⏺ Filmer</button><button type="button" class="btn warn" id="vfX">Annuler</button></div></div>';
+    document.body.appendChild(ov);
+    function q(i) { return ov.querySelector('#' + i); }
+    function fin() { clearInterval(timer); if (rec && rec.state !== 'inactive') { try { rec.onstop = null; rec.stop(); } catch (e) { } } if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); ov.remove(); document.removeEventListener('visibilitychange', vis); }
+    function vis() { if (document.hidden && !(rec && rec.state === 'recording')) fin(); }
+    document.addEventListener('visibilitychange', vis);
+    function ouvrir() {
+      if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+      var base = { video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } } };
+      navigator.mediaDevices.getUserMedia(Object.assign({ audio: true }, base)).catch(function () { return navigator.mediaDevices.getUserMedia(base); }).then(function (s) {
+        stream = s; var vd = q('vfV'); vd.srcObject = s; vd.play().catch(function () { }); q('vfMsg').textContent = s.getAudioTracks().length ? 'Caméra prête (micro actif).' : 'Caméra prête (sans micro).';
+      }).catch(function (e) { q('vfMsg').textContent = (e && e.name === 'NotAllowedError') ? '⚠️ Accès refusé : autorisez la caméra et le micro dans le navigateur.' : '⚠️ Caméra indisponible : utilisez « Caméra du téléphone ».'; });
+    }
+    q('vfX').onclick = fin;
+    q('vfSw').onclick = function () { if (rec && rec.state === 'recording') return; facing = facing === 'user' ? 'environment' : 'user'; ouvrir(); };
+    q('vfGo').onclick = function () {
+      if (rec && rec.state === 'recording') { rec.stop(); return; }
+      if (!stream) return;
+      mime = bestMime(); var opts = { videoBitsPerSecond: 1200000 }; if (mime) opts.mimeType = mime;
+      try { rec = new MediaRecorder(stream, opts); } catch (e) { try { rec = new MediaRecorder(stream); } catch (e2) { q('vfMsg').textContent = '⚠️ Enregistrement impossible'; return; } }
+      chunks = []; size = 0; var mt = (rec.mimeType || mime || 'video/webm').split(';')[0];
+      rec.ondataavailable = function (ev) { if (ev.data && ev.data.size) { chunks.push(ev.data); size += ev.data.size; } if (size >= MAX_VIDEO * 0.92 && rec.state === 'recording') rec.stop(); };
+      rec.onstop = function () {
+        var blob = new Blob(chunks, { type: mt }); fin();
+        vidEnvoyer(k, new File([blob], 'annonce-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.' + (/mp4/.test(mt) ? 'mp4' : 'webm'), { type: mt }));
+      };
+      rec.start(1000); t0 = Date.now(); q('vfRec').style.display = 'block'; q('vfGo').textContent = '⏹ Arrêter et utiliser'; q('vfSw').style.display = 'none'; q('vfX').style.display = 'none';
+      q('vfMsg').textContent = 'Enregistrement… (max ' + (MAX_REC_SEC / 60) + ' min ou ' + Math.round(MAX_VIDEO / 1048576) + ' Mo)';
+      timer = setInterval(function () { var sec = Math.floor((Date.now() - t0) / 1000); q('vfT').textContent = String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0'); if (sec >= MAX_REC_SEC && rec.state === 'recording') rec.stop(); }, 500);
+    };
+    ouvrir();
+  };
+  ['an', 'ev'].forEach(function (k) { window.vidMonter(k); });
+
   camUI();
   console.log('RECAS : module médias prêt (liens, fichiers, vidéos, caméra).');
 })();
