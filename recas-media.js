@@ -47,6 +47,7 @@
     var m;
     if ((m = u.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|live\/|embed\/|shorts\/)|youtu\.be\/)([\w-]{6,})/i))) return { type: 'youtube', vid: m[1], url: u };
     if ((m = u.match(/tiktok\.com\/.*?video\/(\d{6,})/i))) return { type: 'tiktok', vid: m[1], url: u };
+    if (/^https?:\/\/(?:(?:vm|vt)\.tiktok\.com\/[\w-]+|(?:www\.|m\.)?tiktok\.com\/t\/[\w-]+)/i.test(u)) return { type: 'tiktok', url: u };   // lien court du bouton « Partager »
     if ((m = u.match(/instagram\.com\/(?:[\w.]+\/)?(p|reel|reels|tv)\/([\w-]+)/i))) return { type: 'instagram', vid: m[1].replace('reels', 'reel') + '/' + m[2], url: u };
     if ((m = u.match(/(?:twitter\.com|x\.com)\/[\w]+\/status(?:es)?\/(\d+)/i))) return { type: 'twitter', vid: m[1], url: u };
     if (/(?:facebook\.com|fb\.watch|fb\.com)\//i.test(u)) return { type: 'facebook', url: u, isVideo: /\/videos?\/|\/watch|\/reel|fb\.watch/i.test(u) };
@@ -80,6 +81,7 @@
       case 'vimeo':
         return '<div class="ratio"><iframe src="https://player.vimeo.com/video/' + esc(it.vid) + '" title="' + t + '" frameborder="0" allow="autoplay;fullscreen;picture-in-picture" allowfullscreen loading="lazy"></iframe></div>';
       case 'tiktok':
+        if (!it.vid) return '<a class="file-card" href="' + esc(it.url) + '" target="_blank" rel="noopener"><span class="ic">🎵</span><span><div class="nm">' + (t || 'Vidéo TikTok') + '</div><div class="sz">▶️ Voir la vidéo sur TikTok ↗</div></span></a>';
         return '<div class="ratio tiktok"><iframe src="https://www.tiktok.com/embed/v2/' + esc(it.vid) + '" title="' + t + '" frameborder="0" allowfullscreen loading="lazy"></iframe></div>' + ouvrir;
       case 'instagram':
         return '<div class="emb-box"><iframe src="https://www.instagram.com/' + esc(it.vid) + '/embed" title="' + t + '" height="560" scrolling="no" allowtransparency="true" loading="lazy"></iframe></div>' + ouvrir;
